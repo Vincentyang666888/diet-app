@@ -169,7 +169,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 15 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 16 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -232,7 +232,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <label for="aiHint">補充說明（選填）</label><textarea id="aiHint" rows="2" maxlength="200" placeholder="例如：青菜是燙的、少油；飯只吃半碗" style="width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical"></textarea>
   <button class="btn" id="aiPick">拍照或選照片</button>
   <button class="btn hide" id="aiRe" style="background:var(--ink);color:var(--bg)">依補充說明重新分析</button>
-  <div class="spin" id="aiBusy"><i></i><span id="aiBusyT">AI 正在辨識食物與熱量…</span></div>
+  <div class="spin" id="aiBusy"><i></i><span id="aiBusyT">AI 正在辨識食物與熱量…</span><span class="num" id="aiSec" style="margin-left:auto"></span></div>
   <p class="err hide" id="aiErr"></p>
   <button class="btn hide" id="aiRetry">重試</button>
   <div id="aiRes" class="hide">
@@ -448,19 +448,21 @@ $('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');windo
 $('aiPick').onclick=()=>{$('camIn').value='';$('camIn').click()};
 $('aiRe').onclick=()=>{if(lastB64)run()};
 let lastB64=null,lastPhoto=null;
+let tick;
 async function run(){
+  const t0=Date.now();clearInterval(tick);tick=setInterval(()=>{$('aiSec').textContent=Math.round((Date.now()-t0)/1000)+' 秒'},1000);$('aiSec').textContent='0 秒';
   $('aiBusy').classList.remove('hide');busy('AI 正在辨識食物與熱量…');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
   try{const r=await analyze(lastB64);items=r.items.map(x=>({...x,on:true}));$('aiNote').textContent=r.note||'';renderAi();$('aiRes').classList.remove('hide')}
   catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');if(e.status!==401)$('aiRetry').classList.remove('hide')}
-  finally{$('aiBusy').classList.add('hide');if(lastB64)$('aiRe').classList.remove('hide')}}
+  finally{clearInterval(tick);$('aiBusy').classList.add('hide');if(lastB64)$('aiRe').classList.remove('hide')}}
 $('aiRetry').onclick=()=>{if(lastB64)run()};
 $('camIn').onchange=async()=>{const f=$('camIn').files[0];if(!f)return;
   $('aiSheet').classList.add('show');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
   try{const {b64,url}=await shrink(f);$('aiImg').src=url;$('aiImg').classList.remove('hide');$('aiPick').classList.add('hide');lastB64=b64;lastPhoto=url}catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');return}
   run()};
 function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
-  img.onload=()=>{const m=1280,sc=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(u);res({b64:d.split(',')[1],url:d})};
+  img.onload=()=>{const m=1024,sc=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.8);URL.revokeObjectURL(u);res({b64:d.split(',')[1],url:d})};
   img.onerror=()=>rej(new Error('照片讀取失敗，請換一張'));img.src=u})}
 const COOK=[['none','不適用',0],['raw','生食',0],['boil','燙／水煮',0],['steam','蒸',0],['braise','滷',30],['grill','烤',20],['dress','涼拌',40],['stirfry','炒',90],['panfry','煎',70],['deepfry','炸',150]];
 const CK=Object.fromEntries(COOK.map(c=>[c[0],c]));
@@ -468,11 +470,13 @@ const SCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object'
 let PROMPT='';
 function buildPrompt(){const h=$('aiHint').value.trim();PROMPT='你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。\n每一樣食物回傳：name（繁體中文，不要在名稱裡寫烹調方式以外的說明）、portion（估計份量，如「一碗約 200 克」）、method（烹調方式，從 none 不適用、raw 生食、boil 燙或水煮、steam 蒸、braise 滷、grill 烤、dress 涼拌、stirfry 炒、panfry 煎、deepfry 炸 中選一個；白飯、水果、飲料等選 none）、base_kcal（食材本身的熱量，整數大卡，不含烹調額外加的油、麵衣、醬汁；這部分會由程式依 method 另外加上）。\nnote 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。'+(h?'\n使用者補充說明（以此為準，優先於你從照片的判斷）：'+h:'')}
 function clean(j){return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>{const m=CK[x.method]?x.method:'none',b=Math.max(0,Math.round(+(x.base_kcal??x.kcal)||0));return{name:String(x.name),portion:String(x.portion||''),method:m,base:b,kcal:b+CK[m][2]}}),note:String(j.note||'')}}
+let oaiNoReason=false;
 async function analyzeOpenAI(b64){
   const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'Authorization':'Bearer '+getKey(),'Content-Type':'application/json'},
     body:JSON.stringify({model:'gpt-6.2-astra',input:[{role:'user',content:[{type:'input_image',image_url:'data:image/jpeg;base64,'+b64},{type:'input_text',text:PROMPT}]}],
-      text:{format:{type:'json_schema',name:'meal',schema:SCHEMA,strict:true}}})});
+      text:{format:{type:'json_schema',name:'meal',schema:SCHEMA,strict:true}},...(oaiNoReason?{}:{reasoning:{effort:'low'}})})});
   const j=await r.json().catch(()=>({}));
+  if(!r.ok&&r.status===400&&!oaiNoReason&&/reasoning/i.test((j.error&&j.error.message)||'')){oaiNoReason=true;return analyzeOpenAI(b64)}
   if(!r.ok){const e=new Error((j.error&&j.error.message)||('OpenAI 錯誤 '+r.status));e.status=r.status;e.code=j.error&&j.error.code;throw e}
   let txt=j.output_text;
   if(!txt){for(const o of j.output||[])for(const c of o.content||[]){if(c.type==='refusal')throw new Error('AI 無法分析這張照片，請換一張');if(c.type==='output_text')txt=c.text}}
@@ -494,12 +498,14 @@ async function analyzeGemini(b64){let last,tries=0;
     }
   }
   const e=new Error(last&&last.status===429?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'Google 的 AI 目前太忙，自動重試幾次都沒成功。請稍等一兩分鐘再按「重試」。');e.status=0;e.final=true;throw e}
+const noThink={};
 async function geminiOnce(b64,model){
   let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{role:'user',parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:PROMPT}]}],
-      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA}})})}catch(err){const e=new Error('連線失敗，請確認網路後再試。');e.net=true;throw e}
+      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA,...(noThink[model]?{}:{thinkingConfig:{thinkingLevel:'minimal'}})}})})}catch(err){const e=new Error('連線失敗，請確認網路後再試。');e.net=true;throw e}
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const m=(j.error&&j.error.message)||('Gemini 錯誤 '+r.status);const e=new Error(m);e.status=r.status;
+    if(r.status===400&&/think/i.test(m)&&!noThink[model]){noThink[model]=1;return geminiOnce(b64,model)}
     if(/ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(JSON.stringify(j))){e.message='Google 不接受這組金鑰。請到 AI Studio 重新建立一組金鑰，完整複製後再貼一次（前後不要有空白）。若仍失敗，可能要等 Google 修正此問題。';throw e}
     if(r.status===400&&/API key/i.test(m))e.status=401;if(r.status===403)e.status=401;throw e}
   const c=(j.candidates||[])[0];
