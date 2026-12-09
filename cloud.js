@@ -90,20 +90,27 @@ async function pull() {
   saveQ(); await flush();
 }
 
-// 智慧鏡頭的照片：登入時上傳，讓朋友看得到
-window.dkUploadPhoto = async (d, pid, dataUrl) => {
-  if (!user) return;
+// 智慧鏡頭的照片：先存在手機，登入後自動上傳，讓朋友看得到
+let photoBusy = false;
+window.dkSyncPhotos = async () => {
+  if (!user || photoBusy || !window.dkPhotos) return; photoBusy = true;
   try {
-    const img = new Image(); img.src = dataUrl; await img.decode();
-    const sc = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-    c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.75));
-    const path = `${user.id}/${pid}.jpg`;
-    const { error } = await sb.storage.from('meal-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-    if (error) throw error;
-    const { LOG } = dk.state(), list = (LOG[d] || []).map(x => x.pid === pid ? { ...x, photo: path } : x);
-    dk.apply({ LOG: { [d]: list } }); window.dkOnSet('log');
-  } catch (e) { dk.toast('照片上傳失敗，飲食紀錄已保存') }
+    const { LOG } = dk.state();
+    for (const d of Object.keys(LOG)) {
+      const pids = [...new Set((LOG[d] || []).filter(x => x.pid && !x.photo).map(x => x.pid))];
+      for (const pid of pids) {
+        const dataUrl = await window.dkPhotos.get(pid).catch(() => null);
+        if (!dataUrl) continue;
+        const blob = await (await fetch(dataUrl)).blob();
+        const path = `${user.id}/${pid}.jpg`;
+        const { error } = await sb.storage.from('meal-photos').upload(path, blob, { contentType: 'image/jpeg' });
+        if (error && !/exist|duplicate/i.test(error.message || '') && error.statusCode !== '409') throw error;
+        const cur = dk.state().LOG[d] || [];
+        dk.apply({ LOG: { [d]: cur.map(x => x.pid === pid ? { ...x, photo: path } : x) } }); window.dkOnSet('log');
+      }
+    }
+  } catch (e) { console.warn('photo upload failed', e); setSync('照片尚未上傳，稍後自動重試'); setTimeout(() => window.dkSyncPhotos(), 60000) }
+  finally { photoBusy = false }
 };
 
 // ===== 朋友分頁 =====
@@ -210,6 +217,7 @@ async function afterLogin(u, nick) {
   const { data, error } = await sb.rpc('ensure_profile', { p_nickname: nick });
   if (!error) me = data;
   try { await pull() } catch (e) { setSync('尚未同步，稍後自動重試'); schedule(30000) }
+  window.dkSyncPhotos();
   if (!$('v-friends').classList.contains('hide')) window.dkFriends();
 }
 
@@ -219,7 +227,7 @@ if (enabled) {
     sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     const { data } = await sb.auth.getSession();
     if (data.session) afterLogin(data.session.user, null);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user) pull().catch(() => { }) });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user) pull().then(() => window.dkSyncPhotos()).catch(() => { }) });
     addEventListener('online', () => schedule(100));
   } catch (e) { console.warn('cloud init failed', e) }
 }

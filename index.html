@@ -169,7 +169,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 14 版（有補充說明與烹調方式）</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 15 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -251,11 +251,14 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 const MEALS=[['b','早餐'],['l','午餐'],['d','晚餐'],['s','點心']];
 const FOODS=[['白飯一碗',280],['滷肉飯（小）',400],['雞腿便當',850],['排骨便當',900],['陽春麵',350],['牛肉麵',650],['水餃 10 顆',500],['鍋貼 10 顆',600],['蛋餅',250],['飯糰',450],['火腿蛋吐司',350],['茶葉蛋',75],['水煮蛋',75],['地瓜（中）',200],['香蕉',100],['蘋果',90],['燙青菜',80],['雞胸肉 100g',165],['鹽酥雞（小份）',550],['無糖豆漿 400ml',140],['珍珠奶茶（全糖中杯）',450],['拿鐵（中杯）',180],['美式咖啡',10],['無糖茶',0]];
 const EX=[['快走',4.3],['慢跑',7],['跑步（時速 10 公里）',9.8],['騎腳踏車（一般）',6.8],['飛輪',8.5],['游泳（一般）',6],['重量訓練',5],['有氧舞蹈',7.3],['跳繩',11],['爬樓梯',8.8],['登山健行',6],['羽球',5.5],['籃球',6.5],['桌球',4],['瑜伽',2.5],['伸展',2.3],['家務打掃',3.3]];
-const idb=(mode,fn)=>new Promise((res,rej)=>{try{const o=indexedDB.open('dk',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');
-  o.onsuccess=()=>{const t=o.result.transaction('kv',mode),s=t.objectStore('kv');const r=fn(s);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)};o.onerror=()=>rej(o.error)}catch(e){rej(e)}});
+const idb=(mode,fn,store='kv')=>new Promise((res,rej)=>{try{const o=indexedDB.open('dk',2);o.onupgradeneeded=()=>{const db=o.result;for(const n of['kv','photos'])if(!db.objectStoreNames.contains(n))db.createObjectStore(n)};
+  o.onsuccess=()=>{const t=o.result.transaction(store,mode),s=t.objectStore(store);const r=fn(s);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)};o.onerror=()=>rej(o.error)}catch(e){rej(e)}});
 const lsAll=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('dk.'))o[k]=localStorage.getItem(k)}}catch(e){}return o};
 let mirrorT;const mirror=()=>{clearTimeout(mirrorT);mirrorT=setTimeout(()=>{idb('readwrite',s=>s.put(lsAll(),'all')).catch(()=>{})},300)};
 window.dkMirror=mirror;
+window.dkPhotos={get:pid=>idb('readonly',s=>s.get(pid),'photos'),
+  async save(pid,dataUrl){const img=new Image();img.src=dataUrl;await img.decode();const sc=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);await idb('readwrite',s=>s.put(c.toDataURL('image/jpeg',0.75),pid),'photos')}};
 const st={get(k,d){try{const v=localStorage.getItem('dk.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dk.'+k,JSON.stringify(v))}catch(e){}mirror();window.dkOnSet&&window.dkOnSet(k)}};
 let P=st.get('profile',null),LOG=st.get('log',{}),W=st.get('weights',{}),EXL=st.get('ex',{});
 let exSel=null;
@@ -383,7 +386,7 @@ $('wSave').onclick=()=>{const v=+$('wIn').value;if(!(v>20&&v<300)){$('wIn').focu
 
 window.dkShow=show;window.dkToast=t=>toast(t);
 window.dkAddItems=(m,arr,photo)=>{const list=LOG[day]=dayItems(day).slice(),pid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);for(const x of arr)list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal:m,name:x.name,qty:1,kcal:x.kcal,t:Date.now(),src:'ai',pid});st.set('log',LOG);show('today');toast('已加入 '+arr.length+' 樣食物');
-  if(photo&&window.dkUploadPhoto)window.dkUploadPhoto(day,pid,photo)};
+  if(photo)window.dkPhotos.save(pid,photo).then(()=>window.dkSyncPhotos&&window.dkSyncPhotos()).catch(()=>{})};
 window.dk={state:()=>({P,LOG,W,EXL}),goal,key,toast:t=>toast(t),
   apply(o){if(o.LOG){Object.assign(LOG,o.LOG);try{localStorage.setItem('dk.log',JSON.stringify(LOG))}catch(e){}}if(o.EXL){Object.assign(EXL,o.EXL);try{localStorage.setItem('dk.ex',JSON.stringify(EXL))}catch(e){}}
     if(o.P){P=o.P;try{localStorage.setItem('dk.profile',JSON.stringify(P))}catch(e){}}if(o.W){W=o.W;try{localStorage.setItem('dk.weights',JSON.stringify(W))}catch(e){}}mirror();if(view!=='friends')show(view)}};
