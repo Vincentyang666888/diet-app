@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>飲控日記</title>
-<meta name="claude:search" content="一個繁體中文的飲食控制與熱量記錄 App。使用者設定減重、維持或增重目標，依身高體重年齡與活動量算出每日建議熱量，再逐餐記錄食物熱量，查看今日剩餘熱量與過去紀錄。橘色頂部配大型圓環進度，類似卡路里計算器或飲食日記。">
+<meta name="claude:search" content="一個繁體中文的飲食控制與熱量記錄 App。使用者設定減重、維持或增重目標，依身高體重年齡與活動量算出每日建議熱量，再逐餐記錄食物熱量，查看今日剩餘熱量與過去紀錄。橘色頂部配大型圓環進度，類似卡路里計算器或飲食日記。也能拍照讓 AI 估算一餐的食物與熱量。">
 <meta name="theme-color" content="#f26b3a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -131,8 +131,9 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note">計算方式：Mifflin-St Jeor 公式算基礎代謝，乘上活動量；減重每天少 500 大卡（約每週 0.5 公斤），增重多 300 大卡。僅供參考，有疾病或特殊狀況請諮詢醫師或營養師。</p>
   </div>
   <div class="card"><h3 style="margin:0">智慧鏡頭設定</h3>
-    <p class="note" style="font-size:15px">拍照分析使用 Claude AI，需要你自己的 Claude API 金鑰。到 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> 建立金鑰並儲值後貼在下面。金鑰只存在這支手機，照片只會傳給 Anthropic 分析。每次分析約新台幣 0.3 到 0.6 元。</p>
-    <label for="apiKey">Claude API 金鑰</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <label>使用哪個 AI</label><div class="seg" id="provSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-v="claude">Claude</button><button data-v="openai">OpenAI</button></div>
+    <p class="note" style="font-size:15px" id="provHelp"></p>
+    <label for="apiKey" id="keyLabel">API 金鑰</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
     <button class="btn" id="saveKey">儲存金鑰</button><p class="note" id="keyState"></p></div>
   <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。資料只存在這支手機的瀏覽器中。</p></div>
 </section>
@@ -272,19 +273,27 @@ try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.servi
 </script>
 <script type="module">
 const $=id=>document.getElementById(id);
-const K='dk.apikey';
-const getKey=()=>{try{return localStorage.getItem(K)||''}catch(e){return ''}};
+const KEYS={claude:'dk.apikey',openai:'dk.openaikey'};
+const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
+let prov=ls.get('dk.aiprov')||'claude';
+const getKey=()=>ls.get(KEYS[prov]);
+const HELP={claude:'使用 Claude AI。到 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> 建立金鑰並儲值後貼在下面。每次分析約新台幣 0.3 到 0.6 元。',
+  openai:'使用 OpenAI（ChatGPT 的公司）。到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI Platform</a> 建立金鑰並儲值後貼在下面。費用依 OpenAI 的價格計算。'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let aiMeal='l',items=[],AnthropicP=null;
 const sdk=()=>AnthropicP||(AnthropicP=import('./anthropic-sdk.js').then(m=>m.default));
-function keyState(){const k=getKey();$('keyState').textContent=k?'已儲存金鑰（結尾 '+k.slice(-4)+'）':'尚未設定金鑰';$('apiKey').value=''}
-keyState();
-$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();try{v?localStorage.setItem(K,v):localStorage.removeItem(K)}catch(e){}keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
+const NAME={claude:'Claude',openai:'OpenAI'};
+function keyState(){const k=getKey();segOn('provSeg',prov);$('provHelp').innerHTML=HELP[prov]+' 金鑰只存在這支手機，照片只會傳給你選的 AI 公司分析。';
+  $('keyLabel').textContent=NAME[prov]+' API 金鑰';$('apiKey').placeholder=prov==='claude'?'sk-ant-...':'sk-...';
+  $('keyState').textContent=k?'已儲存 '+NAME[prov]+' 金鑰（結尾 '+k.slice(-4)+'），智慧鏡頭目前使用 '+NAME[prov]:'尚未設定 '+NAME[prov]+' 金鑰';$('apiKey').value=''}
+$('provSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;prov=b.dataset.v;ls.set('dk.aiprov',prov);keyState()};
+$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();ls.set(KEYS[prov],v);keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
 function guessMeal(){const h=new Date().getHours();return h<10?'b':h<15?'l':h<17?'s':h<21?'d':'s'}
 function segOn(id,v){for(const b of $(id).children)b.classList.toggle('on',b.dataset.v===v)}
+keyState();
 $('aiMeal').onclick=e=>{const b=e.target.closest('button');if(b){aiMeal=b.dataset.v;segOn('aiMeal',aiMeal)}};
 $('aiX').onclick=()=>$('aiSheet').classList.remove('show');
-$('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 Claude API 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}$('camIn').value='';$('camIn').click()};
+$('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 AI 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}$('camIn').value='';$('camIn').click()};
 $('camIn').onchange=async()=>{const f=$('camIn').files[0];if(!f)return;
   $('aiSheet').classList.add('show');$('aiBusy').classList.remove('hide');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');
   aiMeal=guessMeal();segOn('aiMeal',aiMeal);
@@ -296,17 +305,29 @@ function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(u);res({b64:d.split(',')[1],url:d})};
   img.onerror=()=>rej(new Error('照片讀取失敗，請換一張'));img.src=u})}
 const SCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},kcal:{type:'integer'}},required:['name','portion','kcal'],additionalProperties:false}},note:{type:'string'}},required:['items','note'],additionalProperties:false};
-async function analyze(b64){const Anthropic=await sdk();
+const PROMPT='你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），估計份量與熱量（大卡，整數）。分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。name 用繁體中文，portion 寫估計份量（如「一碗約 200 克」）。note 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。';
+function clean(j){return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>({name:String(x.name),portion:String(x.portion||''),kcal:Math.max(0,Math.round(+x.kcal||0))})),note:String(j.note||'')}}
+async function analyzeOpenAI(b64){
+  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'Authorization':'Bearer '+getKey(),'Content-Type':'application/json'},
+    body:JSON.stringify({model:'gpt-6.2-astra',input:[{role:'user',content:[{type:'input_image',image_url:'data:image/jpeg;base64,'+b64},{type:'input_text',text:PROMPT}]}],
+      text:{format:{type:'json_schema',name:'meal',schema:SCHEMA,strict:true}}})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error((j.error&&j.error.message)||('OpenAI 錯誤 '+r.status));e.status=r.status;e.code=j.error&&j.error.code;throw e}
+  let txt=j.output_text;
+  if(!txt){for(const o of j.output||[])for(const c of o.content||[]){if(c.type==='refusal')throw new Error('AI 無法分析這張照片，請換一張');if(c.type==='output_text')txt=c.text}}
+  if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
+  return clean(JSON.parse(txt))}
+async function analyze(b64){if(prov==='openai')return analyzeOpenAI(b64);const Anthropic=await sdk();
   const client=new Anthropic({apiKey:getKey(),dangerouslyAllowBrowser:true});
   const resp=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:16000,
     betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
     output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},
     messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
-      {type:'text',text:'你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），估計份量與熱量（大卡，整數）。分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。name 用繁體中文，portion 寫估計份量（如「一碗約 200 克」）。note 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。'}]}]});
+      {type:'text',text:PROMPT}]}]});
   if(resp.stop_reason==='refusal')throw new Error('AI 無法分析這張照片，請換一張');
   const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
-  const j=JSON.parse(t.text);return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>({name:String(x.name),portion:String(x.portion||''),kcal:Math.max(0,Math.round(+x.kcal||0))})),note:String(j.note||'')}}
-function errMsg(e){const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return '請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||''))return 'API 帳戶餘額不足，請到 Anthropic Console 儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
+  return clean(JSON.parse(t.text))}
+function errMsg(e){const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return '請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
 function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
 $('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null)items[t.dataset.k].kcal=Math.max(0,Math.round(+t.value||0));sum()};
