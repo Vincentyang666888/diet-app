@@ -12,14 +12,33 @@ const LS = {
 const MEALS = { b: '早餐', l: '午餐', d: '晚餐', s: '點心' };
 
 let sb = null, user = null, me = null, authMode = 'in';
-let dayts = LS.get('dk.dayts', {}), privts = LS.get('dk.privts', 0), queue = LS.get('dk.syncq', { days: [], priv: false });
+let privts = LS.get('dk.privts', 0), queue = LS.get('dk.syncq', { days: [], priv: false });
+// 刪除紀錄（墓碑）：記住刪掉的項目 id，合併時才不會被別的裝置「復活」
+let tomb = LS.get('dk.tomb', {});
 let snap = {};
-const snapOf = d => JSON.stringify([(dk.state().LOG[d] || []), (dk.state().EXL[d] || [])]);
+const lists = d => { const { LOG, EXL } = dk.state(); return [LOG[d] || [], EXL[d] || []] };
+const snapOf = d => JSON.stringify(lists(d));
 function takeSnap() { const { LOG, EXL } = dk.state(); snap = {}; for (const d of new Set([...Object.keys(LOG), ...Object.keys(EXL)])) snap[d] = snapOf(d) }
 takeSnap();
 
 function setSync(t) { const e = $('syncState'); if (e) e.textContent = t }
-function saveQ() { LS.set('dk.syncq', queue); LS.set('dk.dayts', dayts); LS.set('dk.privts', privts) }
+function pruneTomb() { const lim = dk.key(new Date(Date.now() - 90 * 864e5)); for (const d of Object.keys(tomb)) if (d < lim) delete tomb[d] }
+function saveQ() { pruneTomb(); LS.set('dk.syncq', queue); LS.set('dk.privts', privts); LS.set('dk.tomb', tomb) }
+const ver = x => x.u || x.t || 0;
+const sig = arr => arr.map(x => [x.id, ver(x), x.kcal, x.name, x.photo || '', x.meal || '', x.min || ''].join('\u0001')).sort().join('\u0002');
+// 逐項合併：兩邊的項目都留下，被刪除的拿掉，同一項目取較新的修改
+function mergeList(a, b, dead) {
+  const m = new Map();
+  for (const x of [...(a || []), ...(b || [])]) {
+    if (!x || !x.id || dead.has(x.id)) continue;
+    const o = m.get(x.id); if (!o || ver(x) > ver(o)) m.set(x.id, x);
+  }
+  return [...m.values()].sort((p, q) => (p.t || 0) - (q.t || 0) || String(p.id).localeCompare(String(q.id)));
+}
+function mergeDay(d, r) {
+  const dead = new Set(tomb[d] || []), [li, le] = lists(d);
+  return [mergeList(li, r && r.items, dead), mergeList(le, r && r.ex, dead)];
+}
 
 // 本機資料一有變動就記下來，登入時上傳
 window.dkOnSet = k => {
@@ -27,7 +46,15 @@ window.dkOnSet = k => {
     const { LOG, EXL } = dk.state();
     for (const d of new Set([...Object.keys(LOG), ...Object.keys(EXL), ...Object.keys(snap)])) {
       const s = snapOf(d);
-      if (s !== snap[d]) { snap[d] = s; dayts[d] = Date.now(); if (!queue.days.includes(d)) queue.days.push(d) }
+      if (s === snap[d]) continue;
+      let before = []; try { const o = JSON.parse(snap[d] || '[[],[]]'); before = [...o[0], ...o[1]].map(x => x.id) } catch (e) { }
+      const now = new Set([...(LOG[d] || []), ...(EXL[d] || [])].map(x => x.id));
+      const gone = before.filter(id => id && !now.has(id));
+      let t = (tomb[d] || []).filter(id => !now.has(id));
+      if (gone.length) t = [...new Set([...t, ...gone])];
+      if (t.length) tomb[d] = t; else delete tomb[d];
+      if (gone.length) queue.priv = true;
+      snap[d] = s; if (!queue.days.includes(d)) queue.days.push(d);
     }
   } else if (k === 'profile' || k === 'weights') {
     privts = Date.now(); queue.priv = true;
@@ -38,55 +65,71 @@ window.dkOnSet = k => {
 
 let flushT = null, flushing = false;
 function schedule(ms = 800) { if (!user) return; clearTimeout(flushT); flushT = setTimeout(flush, ms) }
-function dayRow(d) {
-  const { LOG, EXL } = dk.state(), items = LOG[d] || [], ex = EXL[d] || [];
-  return { user_id: user.id, day: d, items, ex, goal: Math.round(dk.goal()), kcal: items.reduce((a, x) => a + (x.kcal || 0), 0), ex_kcal: ex.reduce((a, x) => a + (x.kcal || 0), 0), updated_at: dayts[d] || Date.now() };
+function rowOf(d, items, ex) {
+  return { user_id: user.id, day: d, items, ex, goal: Math.round(dk.goal()), kcal: items.reduce((a, x) => a + (x.kcal || 0), 0), ex_kcal: ex.reduce((a, x) => a + (x.kcal || 0), 0), updated_at: Date.now() };
+}
+function applyMerged(changed) {
+  if (!Object.keys(changed).length) return;
+  const L = {}, E = {}; for (const d in changed) { L[d] = changed[d][0]; E[d] = changed[d][1] }
+  dk.apply({ LOG: L, EXL: E }); takeSnap();
+}
+async function pushPriv() {
+  const { P, W } = dk.state();
+  const { error } = await sb.from('private_state').upsert({ user_id: user.id, data: { profile: P, weights: W, tomb }, updated_at: privts || Date.now() });
+  if (error) throw error;
 }
 async function flush() {
   if (!user || flushing) return; flushing = true;
   try {
+    if (queue.priv) { await pushPriv(); queue.priv = false; saveQ() }
     if (queue.days.length) {
       const ds = [...queue.days];
-      for (let i = 0; i < ds.length; i += 200) {
-        const { error } = await sb.from('days').upsert(ds.slice(i, i + 200).map(dayRow));
-        if (error) throw error;
+      for (let i = 0; i < ds.length; i += 100) {
+        const part = ds.slice(i, i + 100);
+        // 寫入前先讀雲端，合併後再寫，避免蓋掉別的裝置剛新增的紀錄
+        const { data, error: e1 } = await sb.from('days').select('day,items,ex').in('day', part);
+        if (e1) throw e1;
+        const remote = Object.fromEntries((data || []).map(r => [r.day, r])), changed = {}, rows = [];
+        for (const d of part) {
+          const [mi, me2] = mergeDay(d, remote[d]), [li, le] = lists(d);
+          if (sig(mi) !== sig(li) || sig(me2) !== sig(le)) changed[d] = [mi, me2];
+          if (!remote[d] && !mi.length && !me2.length) continue;
+          rows.push(rowOf(d, mi, me2));
+        }
+        applyMerged(changed);
+        if (rows.length) { const { error } = await sb.from('days').upsert(rows); if (error) throw error }
       }
       queue.days = queue.days.filter(d => !ds.includes(d));
     }
-    if (queue.priv) {
-      const { P, W } = dk.state();
-      const { error } = await sb.from('private_state').upsert({ user_id: user.id, data: { profile: P, weights: W }, updated_at: privts || Date.now() });
-      if (error) throw error;
-      queue.priv = false;
-    }
     saveQ(); setSync('已同步');
-  } catch (e) { setSync('尚未同步，稍後自動重試'); clearTimeout(flushT); flushT = setTimeout(flush, 30000) }
+  } catch (e) { console.warn('sync failed', e); setSync('尚未同步，稍後自動重試'); clearTimeout(flushT); flushT = setTimeout(flush, 30000) }
   finally { flushing = false }
 }
 
-// 登入後：雲端較新的用雲端，手機較新或雲端沒有的就上傳
+// 登入或回到 App 時：把雲端和手機的紀錄逐項合併，兩邊都不會被整天蓋掉
 async function pull() {
   setSync('同步中…');
-  const rows = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('days').select('day,items,ex,updated_at').order('day').range(from, from + 999);
-    if (error) throw error; rows.push(...data); if (data.length < 1000) break;
-  }
-  const { LOG, EXL } = dk.state(), patchL = {}, patchE = {}, remote = {};
-  for (const r of rows) {
-    remote[r.day] = 1;
-    if ((r.updated_at || 0) > (dayts[r.day] || 0)) { patchL[r.day] = r.items || []; patchE[r.day] = r.ex || []; dayts[r.day] = r.updated_at }
-    else if ((dayts[r.day] || 0) > (r.updated_at || 0) && !queue.days.includes(r.day)) queue.days.push(r.day);
-  }
-  for (const d of new Set([...Object.keys(LOG), ...Object.keys(EXL)])) {
-    if (!remote[d] && ((LOG[d] || []).length || (EXL[d] || []).length) && !queue.days.includes(d)) { if (!dayts[d]) dayts[d] = Date.now(); queue.days.push(d) }
-  }
+  const { data: ps, error: pe } = await sb.from('private_state').select('data,updated_at').maybeSingle();
+  if (pe) throw pe;
   const o = {};
-  if (Object.keys(patchL).length) { o.LOG = patchL; o.EXL = patchE }
-  const { data: ps } = await sb.from('private_state').select('data,updated_at').maybeSingle();
+  if (ps && ps.data && ps.data.tomb) { for (const d in ps.data.tomb) tomb[d] = [...new Set([...(tomb[d] || []), ...ps.data.tomb[d]])] }
   if (ps && ps.updated_at > privts && ps.data) { if (ps.data.profile) o.P = ps.data.profile; if (ps.data.weights) o.W = ps.data.weights; privts = ps.updated_at }
   else if (dk.state().P && (!ps || privts > (ps.updated_at || 0) || !privts)) { if (!privts) privts = Date.now(); queue.priv = true }
-  if (Object.keys(o).length) { dk.apply(o); takeSnap() }
+  if (Object.keys(o).length) dk.apply(o);
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('days').select('day,items,ex').order('day').range(from, from + 999);
+    if (error) throw error; rows.push(...data); if (data.length < 1000) break;
+  }
+  const remote = Object.fromEntries(rows.map(r => [r.day, r])), changed = {};
+  const { LOG, EXL } = dk.state();
+  for (const d of new Set([...Object.keys(remote), ...Object.keys(LOG), ...Object.keys(EXL)])) {
+    const r = remote[d], [mi, me2] = mergeDay(d, r), [li, le] = lists(d);
+    if (sig(mi) !== sig(li) || sig(me2) !== sig(le)) changed[d] = [mi, me2];
+    const rs = r ? [r.items || [], r.ex || []] : [[], []];
+    if ((sig(mi) !== sig(rs[0]) || sig(me2) !== sig(rs[1])) && (r || mi.length || me2.length) && !queue.days.includes(d)) queue.days.push(d);
+  }
+  applyMerged(changed);
   saveQ(); await flush();
 }
 
@@ -106,7 +149,7 @@ window.dkSyncPhotos = async () => {
         const { error } = await sb.storage.from('meal-photos').upload(path, blob, { contentType: 'image/jpeg' });
         if (error && !/exist|duplicate/i.test(error.message || '') && error.statusCode !== '409') throw error;
         const cur = dk.state().LOG[d] || [];
-        dk.apply({ LOG: { [d]: cur.map(x => x.pid === pid ? { ...x, photo: path } : x) } }); window.dkOnSet('log');
+        dk.apply({ LOG: { [d]: cur.map(x => x.pid === pid ? { ...x, photo: path, u: Date.now() } : x) } }); window.dkOnSet('log');
       }
     }
   } catch (e) { console.warn('photo upload failed', e); setSync('照片尚未上傳，稍後自動重試'); setTimeout(() => window.dkSyncPhotos(), 60000) }

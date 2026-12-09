@@ -169,7 +169,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 17 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 18 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -357,7 +357,7 @@ $('shX').onclick=closeSheet;$('sheet').onclick=e=>{if(e.target.id==='sheet')clos
 $('fSave').onclick=()=>{const name=$('fn').value.trim(),k=+$('fk').value,q=+$('fq').value||1;
   if(!name){$('fn').focus();return}if(!(k>=0)||$('fk').value===''){$('fk').focus();return}
   const list=LOG[day]=dayItems(day).slice();
-  if(editId){const it=list.find(x=>x.id===editId);Object.assign(it,{meal,name,qty:q,kcal:Math.round(k*q)})}
+  if(editId){const i=list.findIndex(x=>x.id===editId);list[i]={...list[i],meal,name,qty:q,kcal:Math.round(k*q),u:Date.now()}}
   else list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name,qty:q,kcal:Math.round(k*q),t:Date.now()});
   st.set('log',LOG);closeSheet();renderToday();toast(editId?'已更新':'已加入 '+name)};
 $('meals').onclick=e=>{const a=e.target.closest('[data-add]'),ed=e.target.closest('[data-edit]'),dl=e.target.closest('[data-del]');
