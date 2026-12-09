@@ -137,7 +137,12 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" style="font-size:15px" id="provHelp"></p>
     <label for="apiKey" id="keyLabel">API 金鑰</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
     <button class="btn" id="saveKey">儲存金鑰</button><p class="note" id="keyState"></p></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。資料只存在這支手機的瀏覽器中。</p></div>
+  <div class="card"><h3 style="margin:0">資料備份</h3>
+    <p class="note" style="font-size:15px">資料只存在這支手機。建議偶爾匯出一份備份到「檔案」或 LINE 記事本，換手機或刪掉 App 後可以匯入還原。</p>
+    <p class="note" id="bkInfo"></p>
+    <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
+    <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p></div>
 </section>
 </main>
 
@@ -185,7 +190,12 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 const MEALS=[['b','早餐'],['l','午餐'],['d','晚餐'],['s','點心']];
 const FOODS=[['白飯一碗',280],['滷肉飯（小）',400],['雞腿便當',850],['排骨便當',900],['陽春麵',350],['牛肉麵',650],['水餃 10 顆',500],['鍋貼 10 顆',600],['蛋餅',250],['飯糰',450],['火腿蛋吐司',350],['茶葉蛋',75],['水煮蛋',75],['地瓜（中）',200],['香蕉',100],['蘋果',90],['燙青菜',80],['雞胸肉 100g',165],['鹽酥雞（小份）',550],['無糖豆漿 400ml',140],['珍珠奶茶（全糖中杯）',450],['拿鐵（中杯）',180],['美式咖啡',10],['無糖茶',0]];
 const EX=[['快走',4.3],['慢跑',7],['跑步（時速 10 公里）',9.8],['騎腳踏車（一般）',6.8],['飛輪',8.5],['游泳（一般）',6],['重量訓練',5],['有氧舞蹈',7.3],['跳繩',11],['爬樓梯',8.8],['登山健行',6],['羽球',5.5],['籃球',6.5],['桌球',4],['瑜伽',2.5],['伸展',2.3],['家務打掃',3.3]];
-const st={get(k,d){try{const v=localStorage.getItem('dk.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dk.'+k,JSON.stringify(v))}catch(e){}}};
+const idb=(mode,fn)=>new Promise((res,rej)=>{try{const o=indexedDB.open('dk',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');
+  o.onsuccess=()=>{const t=o.result.transaction('kv',mode),s=t.objectStore('kv');const r=fn(s);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)};o.onerror=()=>rej(o.error)}catch(e){rej(e)}});
+const lsAll=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('dk.'))o[k]=localStorage.getItem(k)}}catch(e){}return o};
+let mirrorT;const mirror=()=>{clearTimeout(mirrorT);mirrorT=setTimeout(()=>{idb('readwrite',s=>s.put(lsAll(),'all')).catch(()=>{})},300)};
+window.dkMirror=mirror;
+const st={get(k,d){try{const v=localStorage.getItem('dk.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dk.'+k,JSON.stringify(v))}catch(e){}mirror()}};
 let P=st.get('profile',null),LOG=st.get('log',{}),W=st.get('weights',{}),EXL=st.get('ex',{});
 let exSel=null;
 const $=id=>document.getElementById(id);
@@ -295,8 +305,22 @@ $('wSave').onclick=()=>{const v=+$('wIn').value;if(!(v>20&&v<300)){$('wIn').focu
 
 window.dkShow=show;window.dkToast=t=>toast(t);
 window.dkAddItems=(m,arr)=>{const list=LOG[day]=dayItems(day).slice();for(const x of arr)list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal:m,name:x.name,qty:1,kcal:x.kcal,t:Date.now(),src:'ai'});st.set('log',LOG);show('today');toast('已加入 '+arr.length+' 樣食物')};
+function reload(){P=st.get('profile',null);LOG=st.get('log',{});W=st.get('weights',{});EXL=st.get('ex',{})}
+function restoreFrom(o){try{for(const k in o)if(k.startsWith('dk.')&&typeof o[k]==='string')localStorage.setItem(k,o[k])}catch(e){}reload();mirror()}
 show(P?'today':'set');
-if(!P)toast('先設定你的目標吧');
+if(!P){idb('readonly',s=>s.get('all')).then(o=>{if(o&&o['dk.profile']&&!st.get('profile',null)){restoreFrom(o);try{sessionStorage.setItem('dk.restored','1')}catch(e){}location.reload()}else toast('先設定你的目標吧')}).catch(()=>toast('先設定你的目標吧'))}
+else{mirror();try{if(sessionStorage.getItem('dk.restored')){sessionStorage.removeItem('dk.restored');toast('資料已還原')}}catch(e){}}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+// backup export / import
+const today=()=>key(new Date());
+$('bkOut').onclick=async()=>{const data=JSON.stringify({app:'飲控日記',v:1,at:new Date().toISOString(),data:lsAll()});
+  const name='飲控備份-'+today()+'.json',file=new File([data],name,{type:'application/json'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
+$('bkIn').onclick=()=>{$('bkFile').value='';$('bkFile').click()};
+$('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text());if(!j||!j.data||typeof j.data!=='object')throw 0;restoreFrom(j.data);try{sessionStorage.setItem('dk.restored','1')}catch(e){}setTimeout(()=>location.reload(),400)}catch(e){toast('這不是飲控日記的備份檔')}};
+$('bkInfo').textContent=(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'你現在是從主畫面 App 開啟。':'你現在是用瀏覽器開啟。注意：iPhone 上「Safari 網頁」和「主畫面 App」的資料是分開存的。';
 try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
@@ -316,8 +340,8 @@ const NAME={claude:'Claude',openai:'OpenAI',gemini:'Gemini'};
 function keyState(){const k=getKey();segOn('provSeg',prov);$('provHelp').innerHTML=HELP[prov]+' 金鑰只存在這支手機，照片只會傳給你選的 AI 公司分析。';
   $('keyLabel').textContent=NAME[prov]+' API 金鑰';$('apiKey').placeholder={claude:'sk-ant-...',openai:'sk-...',gemini:'AQ.... 或 AIza...'}[prov];
   $('keyState').textContent=k?'已儲存 '+NAME[prov]+' 金鑰（結尾 '+k.slice(-4)+'），智慧鏡頭目前使用 '+NAME[prov]:'尚未設定 '+NAME[prov]+' 金鑰';$('apiKey').value=''}
-$('provSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;prov=b.dataset.v;ls.set('dk.aiprov',prov);keyState()};
-$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();ls.set(KEYS[prov],v);keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
+$('provSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;prov=b.dataset.v;ls.set('dk.aiprov',prov);window.dkMirror&&window.dkMirror();keyState()};
+$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();ls.set(KEYS[prov],v);window.dkMirror&&window.dkMirror();keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
 function guessMeal(){const h=new Date().getHours();return h<10?'b':h<15?'l':h<17?'s':h<21?'d':'s'}
 function segOn(id,v){for(const b of $(id).children)b.classList.toggle('on',b.dataset.v===v)}
 keyState();

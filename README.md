@@ -6,7 +6,7 @@
 - 逐餐記錄食物熱量，顯示今日剩餘熱量
 - 運動紀錄：選運動與時間，依體重用 MET 值估算消耗（(MET-1)×體重×小時），加回當天可吃熱量
 - 14 天紀錄與體重紀錄
-- 資料只存在手機瀏覽器（localStorage），不上傳
+- 資料只存在手機（localStorage，另存一份到 IndexedDB 備援），不上傳；可匯出／匯入 JSON 備份
 
 安裝：用 iPhone Safari 開啟 GitHub Pages 網址 → 分享 → 加入主畫面。
 
