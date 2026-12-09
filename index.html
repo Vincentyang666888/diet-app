@@ -110,6 +110,14 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 .sw button.on{outline:3px solid var(--hot);outline-offset:2px}
 .tips{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--bg);border-left:4px solid var(--hot)}
 .tips b{display:block;font-size:16px;margin-bottom:4px}.tips ul{margin:6px 0 0;padding-left:1.2em;font-size:15px}.tips li{margin:4px 0}
+.frw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line)}.frw .fr{border-top:0}
+.chb{position:relative;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;min-height:44px;padding:0 14px;font:inherit;font-weight:500}
+.badge{display:inline-block;min-width:20px;height:20px;line-height:20px;padding:0 6px;border-radius:10px;background:#e5383b;color:#fff;font-size:12px;font-weight:700;text-align:center;margin-left:4px}
+nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left:calc(50% + 6px);margin:0}
+.chlist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:10px 2px;margin-top:8px;border-top:1px solid var(--line)}
+.bub{max-width:78%;padding:8px 12px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:16px}
+.bub.me{align-self:flex-end;background:var(--hot);color:#fff;border-bottom-right-radius:4px}.bub.them{align-self:flex-start;background:var(--card);border-bottom-left-radius:4px}
+.bt{font-size:12px;color:var(--mute);align-self:center;margin:6px 0 2px}
 .hide{display:none!important}
 @media(prefers-reduced-motion:no-preference){.ring circle.p{transition:stroke-dashoffset .6s ease}}
 </style>
@@ -169,7 +177,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 21 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 22 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -201,7 +209,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <button data-v="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 8 8"/></svg>今日</button>
   <button data-v="hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>紀錄</button>
   <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.5 5 5.5.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.5-.8z"/></svg>目標</button>
-  <button data-v="friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.1 4.3 1.8 5 5.4"/></svg>朋友</button>
+  <button data-v="friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.1 4.3 1.8 5 5.4"/></svg>朋友<span class="badge hide" id="fBadge"></span></button>
 </nav>
 
 <div class="sheet" id="sheet"><div class="in">
@@ -214,10 +222,15 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <label>常見食物（估算值，點一下帶入）</label><div class="chips" id="chips"></div>
   <button class="btn" id="fSave">加入</button>
 </div></div>
+<div class="sheet" id="chSheet"><div class="in" style="display:flex;flex-direction:column;height:85vh">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="chName"></h2><button class="ghost" id="chX" aria-label="關閉">✕</button></div>
+  <div class="chlist" id="chList"></div>
+  <form id="chForm" style="display:flex;gap:8px;margin-top:10px"><input id="chIn" maxlength="500" autocomplete="off" placeholder="輸入訊息…" enterkeyhint="send"><button class="btn" id="chSend" style="width:auto;margin:0;padding:0 18px">送出</button></form>
+</div></div>
 <div class="sheet" id="fSheet"><div class="in">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="fdName"></h2><button class="ghost" id="fdX" aria-label="關閉">✕</button></div>
   <div class="dnav" style="justify-content:center;margin-top:6px"><button id="fdPrev" aria-label="前一天" style="background:var(--card);color:var(--ink)">‹</button><span id="fdDay" style="min-width:110px;text-align:center"></span><button id="fdNext" aria-label="後一天" style="background:var(--card);color:var(--ink)">›</button></div>
-  <div class="result"><span>吃了</span><b class="num" id="fdKcal">0</b><span id="fdGoal"></span></div>
+  <div class="result"><span>吃了</span><b class="num" id="fdKcal">0</b><span id="fdGoal"></span><button class="btn" id="fdChat" style="width:auto;margin:0 0 0 auto;padding:0 16px;min-height:40px">聊天</button></div>
   <div id="fdBody"></div>
 </div></div>
 <div class="sheet" id="cpSheet"><div class="in">

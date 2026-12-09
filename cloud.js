@@ -170,13 +170,15 @@ window.dkFriends = async () => {
   await loadFriends();
 };
 async function loadFriends() {
+  await loadUnread();
   const { data, error } = await sb.rpc('friends_overview', { p_day: dk.key(new Date()) });
   if (error) { $('fList').innerHTML = '<p class="err">讀取朋友失敗，請按「重新整理」再試。</p>'; return }
   const inc = data.filter(f => f.status === 'pending' && f.incoming), out = data.filter(f => f.status === 'pending' && !f.incoming), acc = data.filter(f => f.status === 'accepted');
   $('fReq').innerHTML = inc.length || out.length ? `<div class="card"><h3 style="margin:0">好友邀請</h3>${inc.map(f => `<div class="item"><span class="n">${esc(f.nickname || '未命名')} 想加你為朋友</span><div class="reqb"><button data-acc="${f.req_id}" style="background:var(--hot);color:#fff">接受</button><button data-rej="${f.req_id}" style="background:var(--line);color:var(--ink)">拒絕</button></div></div>`).join('')}${out.map(f => `<div class="item"><span class="n">已邀請 ${esc(f.nickname || '未命名')}</span><span class="note" style="margin:0">等待對方接受</span></div>`).join('')}</div>` : '';
   $('fList').innerHTML = acc.length ? acc.map(f => {
     const g = (f.goal || 0) + (f.ex_kcal || 0), w = g ? Math.min(f.kcal / g, 1) * 100 : 0;
-    return `<button class="fr" data-f="${esc(f.fid)}"><b>${esc(f.nickname || '未命名')}</b><span class="v num">${fmt(f.kcal)}${g ? ' / ' + fmt(g) : ''} 大卡</span><span class="t"><i class="${g && f.kcal > g ? 'o' : ''}" style="width:${w}%"></i></span></button>`
+    const un = unread[f.fid] || 0;
+    return `<div class="frw"><button class="fr" data-f="${esc(f.fid)}"><b>${esc(f.nickname || '未命名')}</b><span class="v num">${fmt(f.kcal)}${g ? ' / ' + fmt(g) : ''} 大卡</span><span class="t"><i class="${g && f.kcal > g ? 'o' : ''}" style="width:${w}%"></i></span></button><button class="chb" data-chat="${esc(f.fid)}" data-nick="${esc(f.nickname || '朋友')}">聊天${un ? `<span class="badge">${un}</span>` : ''}</button></div>`
   }).join('') : '<p class="empty">還沒有朋友。把你的好友代碼傳給朋友，或輸入朋友的代碼。</p>';
 }
 $('fRefresh').onclick = () => loadFriends();
@@ -198,11 +200,11 @@ $('shareSeg').onclick = async e => {
   if (error) { dk.toast('設定失敗，請再試一次'); return }
   me.share_level = b.dataset.v; seg('shareSeg', me.share_level); dk.toast('已更新分享設定');
 };
-$('logout').onclick = async () => { await sb.auth.signOut(); user = null; me = null; viewState(); dk.toast('已登出，手機上的紀錄仍會保留') };
+$('logout').onclick = async () => { if (rt) { sb.removeChannel(rt); rt = null } $('fBadge').classList.add('hide'); await sb.auth.signOut(); user = null; me = null; viewState(); dk.toast('已登出，手機上的紀錄仍會保留') };
 
 // 朋友的一天
 let fd = { id: null, day: null };
-$('fList').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; fd = { id: b.dataset.f, day: dk.key(new Date()) }; $('fSheet').classList.add('show'); loadDay() };
+$('fList').onclick = e => { const c = e.target.closest('[data-chat]'); if (c) { openChat(c.dataset.chat, c.dataset.nick); return } const b = e.target.closest('[data-f]'); if (!b) return; fd = { id: b.dataset.f, day: dk.key(new Date()) }; $('fSheet').classList.add('show'); loadDay() };
 $('fdX').onclick = () => $('fSheet').classList.remove('show');
 $('fSheet').onclick = e => { if (e.target.id === 'fSheet') $('fSheet').classList.remove('show') };
 const shift = n => { const [y, m, d] = fd.day.split('-').map(Number), t = new Date(y, m - 1, d + n); if (dk.key(t) <= dk.key(new Date())) { fd.day = dk.key(t); loadDay() } };
@@ -227,6 +229,60 @@ async function loadDay() {
   const ex = data.ex || [];
   if (ex.length) html += `<div class="card meal"><h3>運動<span class="num">+${fmt(data.ex_kcal)} 大卡</span></h3>${ex.map(v => `<div class="item"><span class="n">${esc(v.name)} · ${esc(v.min)} 分鐘</span><span class="k num">+${fmt(v.kcal)}</span></div>`).join('')}</div>`;
   $('fdBody').innerHTML = html || '<p class="empty" style="margin-top:14px">這天還沒有紀錄</p>';
+}
+
+// ===== 聊天室 =====
+let unread = {}, chat = null, chatPoll = null, rt = null;
+async function loadUnread() {
+  if (!user) return;
+  const { data, error } = await sb.rpc('unread_counts');
+  if (error) return;
+  unread = {}; for (const r of data || []) unread[r.fid] = r.n;
+  const tot = Object.values(unread).reduce((a, b) => a + b, 0), b = $('fBadge');
+  b.textContent = tot > 99 ? '99+' : tot; b.classList.toggle('hide', !tot);
+}
+const tfmt = d => { const t = new Date(d), n = new Date(); return (t.toDateString() === n.toDateString() ? '' : `${t.getMonth() + 1}/${t.getDate()} `) + `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` };
+function drawChat(stick) {
+  const L = $('chList'), atBottom = L.scrollHeight - L.scrollTop - L.clientHeight < 60;
+  let last = 0;
+  L.innerHTML = chat.msgs.length ? chat.msgs.map(m => { const t = new Date(m.created_at).getTime(), head = t - last > 10 * 60000 ? `<div class="bt">${tfmt(m.created_at)}</div>` : ''; last = t; return head + `<div class="bub ${m.sender === user.id ? 'me' : 'them'}">${esc(m.body)}</div>` }).join('') : '<p class="empty" style="align-self:center">還沒有訊息，打個招呼吧</p>';
+  if (stick || atBottom) L.scrollTop = L.scrollHeight;
+}
+async function loadChat(first) {
+  if (!chat) return;
+  const f = chat.fid, { data, error } = await sb.from('messages').select('id,sender,recipient,body,created_at')
+    .or(`and(sender.eq.${user.id},recipient.eq.${f}),and(sender.eq.${f},recipient.eq.${user.id})`).order('created_at', { ascending: false }).limit(200);
+  if (error || !chat || chat.fid !== f) { if (error && first) $('chList').innerHTML = '<p class="err">讀取訊息失敗。如果是第一次使用，請確認已在 Supabase 執行聊天室的設定。</p>'; return }
+  const msgs = (data || []).reverse(), changed = msgs.length !== chat.msgs.length || (msgs.length && msgs[msgs.length - 1].id !== chat.msgs[chat.msgs.length - 1]?.id);
+  chat.msgs = msgs; if (changed || first) drawChat(first);
+  if (msgs.some(m => m.recipient === user.id)) { await sb.rpc('mark_read', { p_friend: f }); if (unread[f]) { delete unread[f]; loadUnread() } }
+}
+function openChat(fid, nick) {
+  chat = { fid, msgs: [] }; $('chName').textContent = nick; $('chList').innerHTML = '<div class="spin"><i></i><span>讀取中…</span></div>';
+  $('chSheet').classList.add('show'); loadChat(true);
+  clearInterval(chatPoll); chatPoll = setInterval(() => { if (document.visibilityState === 'visible') loadChat(false) }, 4000);
+}
+function closeChat() { chat = null; clearInterval(chatPoll); $('chSheet').classList.remove('show'); if (!$('v-friends').classList.contains('hide')) loadFriends() }
+$('chX').onclick = closeChat;
+$('chSheet').onclick = e => { if (e.target.id === 'chSheet') closeChat() };
+$('fdChat').onclick = () => { const n = $('fdName').textContent.replace(/ 的飲食$/, ''); $('fSheet').classList.remove('show'); openChat(fd.id, n) };
+$('chForm').onsubmit = async e => {
+  e.preventDefault(); const body = $('chIn').value.trim(); if (!body || !chat) return;
+  $('chIn').value = ''; const tmp = { id: 'tmp' + Date.now(), sender: user.id, recipient: chat.fid, body, created_at: new Date().toISOString() };
+  chat.msgs.push(tmp); drawChat(true);
+  const { error } = await sb.from('messages').insert({ sender: user.id, recipient: chat.fid, body });
+  if (error) { chat.msgs = chat.msgs.filter(m => m !== tmp); drawChat(true); $('chIn').value = body; dk.toast(/row-level|policy/i.test(error.message || '') ? '你們還不是朋友，無法傳訊息' : '傳送失敗，請再試一次'); return }
+  loadChat(false);
+};
+function startRealtime() {
+  try {
+    if (rt) sb.removeChannel(rt);
+    rt = sb.channel('dm-' + user.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `recipient=eq.${user.id}` }, p => {
+      const m = p.new; if (!m) return;
+      if (chat && chat.fid === m.sender) loadChat(false);
+      else { unread[m.sender] = (unread[m.sender] || 0) + 1; loadUnread(); dk.toast('收到新訊息'); if (!$('v-friends').classList.contains('hide')) loadFriends() }
+    }).subscribe();
+  } catch (e) { }
 }
 
 // 登入／註冊
@@ -260,7 +316,7 @@ async function afterLogin(u, nick) {
   const { data, error } = await sb.rpc('ensure_profile', { p_nickname: nick });
   if (!error) me = data;
   try { await pull() } catch (e) { setSync('尚未同步，稍後自動重試'); schedule(30000) }
-  window.dkSyncPhotos();
+  window.dkSyncPhotos(); loadUnread(); startRealtime();
   if (!$('v-friends').classList.contains('hide')) window.dkFriends();
 }
 
@@ -270,7 +326,7 @@ if (enabled) {
     sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     const { data } = await sb.auth.getSession();
     if (data.session) afterLogin(data.session.user, null);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user) pull().then(() => window.dkSyncPhotos()).catch(() => { }) });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user) { loadUnread(); pull().then(() => window.dkSyncPhotos()).catch(() => { }) } });
     addEventListener('online', () => schedule(100));
   } catch (e) { console.warn('cloud init failed', e) }
 }
