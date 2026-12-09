@@ -166,8 +166,9 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 <div class="sheet" id="aiSheet"><div class="in">
   <div style="display:flex;justify-content:space-between;align-items:center"><h2>智慧鏡頭分析</h2><button class="ghost" id="aiX" aria-label="關閉">✕</button></div>
   <img class="shot" id="aiImg" alt="這餐的照片">
-  <div class="spin" id="aiBusy"><i></i><span>AI 正在辨識食物與熱量…</span></div>
+  <div class="spin" id="aiBusy"><i></i><span id="aiBusyT">AI 正在辨識食物與熱量…</span></div>
   <p class="err hide" id="aiErr"></p>
+  <button class="btn hide" id="aiRetry">重試</button>
   <div id="aiRes" class="hide">
     <p class="note" id="aiNote" style="font-size:15px"></p>
     <div id="aiList"></div>
@@ -323,12 +324,18 @@ keyState();
 $('aiMeal').onclick=e=>{const b=e.target.closest('button');if(b){aiMeal=b.dataset.v;segOn('aiMeal',aiMeal)}};
 $('aiX').onclick=()=>$('aiSheet').classList.remove('show');
 $('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 AI 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}$('camIn').value='';$('camIn').click()};
+let lastB64=null;
+async function run(){
+  $('aiBusy').classList.remove('hide');busy('AI 正在辨識食物與熱量…');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
+  try{const r=await analyze(lastB64);items=r.items.map(x=>({...x,on:true}));$('aiNote').textContent=r.note||'';renderAi();$('aiRes').classList.remove('hide')}
+  catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');if(e.status!==401)$('aiRetry').classList.remove('hide')}
+  finally{$('aiBusy').classList.add('hide')}}
+$('aiRetry').onclick=()=>{if(lastB64)run()};
 $('camIn').onchange=async()=>{const f=$('camIn').files[0];if(!f)return;
-  $('aiSheet').classList.add('show');$('aiBusy').classList.remove('hide');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');
+  $('aiSheet').classList.add('show');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
   aiMeal=guessMeal();segOn('aiMeal',aiMeal);
-  try{const {b64,url}=await shrink(f);$('aiImg').src=url;const r=await analyze(b64);items=r.items.map(x=>({...x,on:true}));$('aiNote').textContent=r.note||'';renderAi();$('aiRes').classList.remove('hide')}
-  catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide')}
-  finally{$('aiBusy').classList.add('hide')}};
+  try{const {b64,url}=await shrink(f);$('aiImg').src=url;lastB64=b64}catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');return}
+  run()};
 function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
   img.onload=()=>{const m=1280,sc=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(u);res({b64:d.split(',')[1],url:d})};
@@ -347,10 +354,25 @@ async function analyzeOpenAI(b64){
   if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(txt))}
 const GSCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},kcal:{type:'integer'}},required:['name','portion','kcal']}},note:{type:'string'}},required:['items','note']};
-async function analyzeGemini(b64){
-  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
+const GMODELS=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const busy=t=>{$('aiBusyT').textContent=t};
+async function analyzeGemini(b64){let last,tries=0;
+  for(let mi=0;mi<GMODELS.length;mi++){
+    for(let a=0;a<2;a++){
+      if(mi||a)busy(`Google 目前比較忙，自動重試中（第 ${++tries} 次）…`);
+      try{return await geminiOnce(b64,GMODELS[mi])}
+      catch(e){last=e;
+        if(e.status===429)break;
+        if(!(e.status>=500||e.status===408||e.net))throw e;
+        if(a===0)await sleep(1500+Math.random()*1000)}
+    }
+  }
+  const e=new Error(last&&last.status===429?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'Google 的 AI 目前太忙，自動重試幾次都沒成功。請稍等一兩分鐘再按「重試」。');e.status=0;e.final=true;throw e}
+async function geminiOnce(b64,model){
+  let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{role:'user',parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:PROMPT}]}],
-      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA}})});
+      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA}})})}catch(err){const e=new Error('連線失敗，請確認網路後再試。');e.net=true;throw e}
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const m=(j.error&&j.error.message)||('Gemini 錯誤 '+r.status);const e=new Error(m);e.status=r.status;
     if(/ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(JSON.stringify(j))){e.message='Google 不接受這組金鑰。請到 AI Studio 重新建立一組金鑰，完整複製後再貼一次（前後不要有空白）。若仍失敗，可能要等 Google 修正此問題。';throw e}
@@ -370,7 +392,7 @@ async function analyze(b64){if(prov==='gemini')return analyzeGemini(b64);if(prov
   if(resp.stop_reason==='refusal')throw new Error('AI 無法分析這張照片，請換一張');
   const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(t.text))}
-function errMsg(e){const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
+function errMsg(e){if(e&&e.final)return e.message;if(e&&e.status>=500)return 'AI 服務目前太忙，請稍等一下再按「重試」。';const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
 function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
 $('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null)items[t.dataset.k].kcal=Math.max(0,Math.round(+t.value||0));sum()};
