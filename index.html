@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="飲控">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Outfit:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -68,7 +69,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .bar .t i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:7px}
 .bar .t i.o{background:var(--over)}
 .bar .v{text-align:right;white-space:nowrap}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav.tabs button{background:none;border:0;font:inherit;font-size:13px;color:var(--mute);min-height:58px;display:grid;place-items:center;gap:0}
 nav.tabs button svg{width:24px;height:24px}
 nav.tabs button.on{color:var(--hot2);font-weight:700}
@@ -89,6 +90,11 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 .ai .nm input{min-height:40px;padding:6px 10px}.ai small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 .ai input.kc{min-height:40px;padding:6px 8px;text-align:right}
 .err{color:var(--over);font-size:15px}
+.fr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:start;font:inherit;color:var(--ink)}
+.fr .t{grid-column:1/-1;height:10px;background:var(--line);border-radius:5px;overflow:hidden;position:relative}.fr .t i{position:absolute;inset:0 auto 0 0;background:var(--ok)}.fr .t i.o{background:var(--over)}
+.fr b{font-weight:500}.fr .v{white-space:nowrap;color:var(--mute);font-size:14px}
+.reqb{display:flex;gap:8px}.reqb button{min-height:40px;border-radius:10px;border:0;padding:0 14px;font:inherit;font-weight:700}
+.photos{display:flex;gap:8px;overflow-x:auto;margin:6px 0}.photos img{height:150px;border-radius:12px;flex:none;max-width:85%;object-fit:cover;background:var(--card)}
 .hide{display:none!important}
 @media(prefers-reduced-motion:no-preference){.ring circle.p{transition:stroke-dashoffset .6s ease}}
 </style>
@@ -144,12 +150,37 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
   <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p></div>
 </section>
+<section id="v-friends" class="hide">
+  <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
+  <div class="card hide" id="fAuth"><h3 style="margin:0">登入後就能加朋友</h3>
+    <p class="note" style="font-size:15px">登入後，你的飲食紀錄會同步到雲端，換手機也不會不見。手機裡現有的紀錄會一起上傳。</p>
+    <div class="seg" id="authSeg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px"><button data-v="in" class="on">登入</button><button data-v="up">註冊新帳號</button></div>
+    <div id="nickRow" class="hide"><label for="aNick">暱稱（朋友會看到）</label><input id="aNick" maxlength="30" autocomplete="nickname"></div>
+    <label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" inputmode="email">
+    <label for="aPw">密碼（至少 6 個字）</label><input id="aPw" type="password" autocomplete="current-password">
+    <p class="err hide" id="aErr"></p>
+    <button class="btn" id="aGo">登入</button></div>
+  <div id="fMain" class="hide">
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0" id="meNick"></h3><span class="note" id="syncState" style="margin:0"></span></div>
+      <label>我的好友代碼</label>
+      <div style="display:flex;gap:10px;align-items:center"><b class="num" id="myCode" style="font-size:30px;letter-spacing:.12em;flex:1"></b><button class="btn" id="copyCode" style="width:auto;margin:0;padding:0 18px;min-height:44px">複製</button></div>
+      <label>朋友可以看到</label>
+      <div class="seg" id="shareSeg"><button data-v="all">飲食＋照片</button><button data-v="meals">只有飲食</button><button data-v="kcal">只有熱量</button></div></div>
+    <div class="card"><h3 style="margin:0">加朋友</h3>
+      <div class="row2" style="align-items:end"><div><label for="fCode">輸入朋友的好友代碼</label><input id="fCode" maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"></div><button class="btn" id="fSend" style="margin-top:0">送出邀請</button></div>
+      <p class="note">對方按「接受」後，你們就能看到彼此每天的飲食。</p></div>
+    <div id="fReq"></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3 style="margin:0">朋友今天</h3><button class="ghost" id="fRefresh">重新整理</button></div><div id="fList"></div></div>
+    <button class="add" id="logout" style="margin:18px 0">登出</button>
+  </div>
+</section>
 </main>
 
 <nav class="tabs" id="tabs">
   <button data-v="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 8 8"/></svg>今日</button>
   <button data-v="hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>紀錄</button>
   <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.5 5 5.5.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.5-.8z"/></svg>目標</button>
+  <button data-v="friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.1 4.3 1.8 5 5.4"/></svg>朋友</button>
 </nav>
 
 <div class="sheet" id="sheet"><div class="in">
@@ -159,6 +190,12 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <div class="row2"><div><label for="fk">熱量（大卡）</label><input id="fk" type="number" inputmode="numeric" min="0" max="5000"></div><div><label for="fq">份數</label><input id="fq" type="number" inputmode="decimal" step="0.5" min="0.5" value="1"></div></div>
   <label>常見食物（估算值，點一下帶入）</label><div class="chips" id="chips"></div>
   <button class="btn" id="fSave">加入</button>
+</div></div>
+<div class="sheet" id="fSheet"><div class="in">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="fdName"></h2><button class="ghost" id="fdX" aria-label="關閉">✕</button></div>
+  <div class="dnav" style="justify-content:center;margin-top:6px"><button id="fdPrev" aria-label="前一天" style="background:var(--card);color:var(--ink)">‹</button><span id="fdDay" style="min-width:110px;text-align:center"></span><button id="fdNext" aria-label="後一天" style="background:var(--card);color:var(--ink)">›</button></div>
+  <div class="result"><span>吃了</span><b class="num" id="fdKcal">0</b><span id="fdGoal"></span></div>
+  <div id="fdBody"></div>
 </div></div>
 <div class="sheet" id="exSheet"><div class="in">
   <div style="display:flex;justify-content:space-between;align-items:center"><h2>新增運動</h2><button class="ghost" id="exX" aria-label="關閉">✕</button></div>
@@ -195,7 +232,7 @@ const idb=(mode,fn)=>new Promise((res,rej)=>{try{const o=indexedDB.open('dk',1);
 const lsAll=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('dk.'))o[k]=localStorage.getItem(k)}}catch(e){}return o};
 let mirrorT;const mirror=()=>{clearTimeout(mirrorT);mirrorT=setTimeout(()=>{idb('readwrite',s=>s.put(lsAll(),'all')).catch(()=>{})},300)};
 window.dkMirror=mirror;
-const st={get(k,d){try{const v=localStorage.getItem('dk.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dk.'+k,JSON.stringify(v))}catch(e){}mirror()}};
+const st={get(k,d){try{const v=localStorage.getItem('dk.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dk.'+k,JSON.stringify(v))}catch(e){}mirror();window.dkOnSet&&window.dkOnSet(k)}};
 let P=st.get('profile',null),LOG=st.get('log',{}),W=st.get('weights',{}),EXL=st.get('ex',{});
 let exSel=null;
 const $=id=>document.getElementById(id);
@@ -257,9 +294,9 @@ function liveCalc(){const c=calc(readForm());$('calc').textContent=c?fmt(c.targe
   $('calcNote').textContent=c?`基礎代謝約 ${fmt(c.bmr)}、每日消耗約 ${fmt(c.tdee)} 大卡。`+(c.floored?'為了健康，建議值不低於 '+(readForm().sex==='m'?1500:1200)+' 大卡。':''):'填好年齡、身高、體重就會算出建議值。'}
 
 function show(v){view=v;for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.v===v);
-  for(const s of['today','hist','set'])$('v-'+s).classList.toggle('hide',s!==v);
-  $('dnav').style.visibility=v==='today'?'visible':'hidden';$('ttl').textContent=v==='today'?'飲控日記':v==='hist'?'紀錄':'目標設定';
-  if(v==='today')renderToday();if(v==='hist')renderHist();if(v==='set')fillSet();window.scrollTo(0,0)}
+  for(const s of['today','hist','set','friends'])$('v-'+s).classList.toggle('hide',s!==v);
+  $('dnav').style.visibility=v==='today'?'visible':'hidden';$('ttl').textContent={today:'飲控日記',hist:'紀錄',set:'目標設定',friends:'朋友'}[v];
+  if(v==='today')renderToday();if(v==='hist')renderHist();if(v==='set')fillSet();if(v==='friends')window.dkFriends&&window.dkFriends();window.scrollTo(0,0)}
 
 function openSheet(m,item){meal=item?item.meal:m;editId=item?item.id:null;seg('mealSeg',meal);
   $('fn').value=item?item.name:'';$('fq').value=item?item.qty||1:1;$('fk').value=item?Math.round(item.kcal/(item.qty||1)):'';
@@ -304,7 +341,11 @@ $('wSave').onclick=()=>{const v=+$('wIn').value;if(!(v>20&&v<300)){$('wIn').focu
   if(P){P.wt=v;st.set('profile',P)}$('wIn').value='';renderHist();toast('體重已記錄')};
 
 window.dkShow=show;window.dkToast=t=>toast(t);
-window.dkAddItems=(m,arr)=>{const list=LOG[day]=dayItems(day).slice();for(const x of arr)list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal:m,name:x.name,qty:1,kcal:x.kcal,t:Date.now(),src:'ai'});st.set('log',LOG);show('today');toast('已加入 '+arr.length+' 樣食物')};
+window.dkAddItems=(m,arr,photo)=>{const list=LOG[day]=dayItems(day).slice(),pid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);for(const x of arr)list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal:m,name:x.name,qty:1,kcal:x.kcal,t:Date.now(),src:'ai',pid});st.set('log',LOG);show('today');toast('已加入 '+arr.length+' 樣食物');
+  if(photo&&window.dkUploadPhoto)window.dkUploadPhoto(day,pid,photo)};
+window.dk={state:()=>({P,LOG,W,EXL}),goal,key,toast:t=>toast(t),
+  apply(o){if(o.LOG){Object.assign(LOG,o.LOG);try{localStorage.setItem('dk.log',JSON.stringify(LOG))}catch(e){}}if(o.EXL){Object.assign(EXL,o.EXL);try{localStorage.setItem('dk.ex',JSON.stringify(EXL))}catch(e){}}
+    if(o.P){P=o.P;try{localStorage.setItem('dk.profile',JSON.stringify(P))}catch(e){}}if(o.W){W=o.W;try{localStorage.setItem('dk.weights',JSON.stringify(W))}catch(e){}}mirror();if(view!=='friends')show(view)}};
 function reload(){P=st.get('profile',null);LOG=st.get('log',{});W=st.get('weights',{});EXL=st.get('ex',{})}
 function restoreFrom(o){try{for(const k in o)if(k.startsWith('dk.')&&typeof o[k]==='string')localStorage.setItem(k,o[k])}catch(e){}reload();mirror()}
 show(P?'today':'set');
@@ -348,7 +389,7 @@ keyState();
 $('aiMeal').onclick=e=>{const b=e.target.closest('button');if(b){aiMeal=b.dataset.v;segOn('aiMeal',aiMeal)}};
 $('aiX').onclick=()=>$('aiSheet').classList.remove('show');
 $('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 AI 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}$('camIn').value='';$('camIn').click()};
-let lastB64=null;
+let lastB64=null,lastPhoto=null;
 async function run(){
   $('aiBusy').classList.remove('hide');busy('AI 正在辨識食物與熱量…');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
   try{const r=await analyze(lastB64);items=r.items.map(x=>({...x,on:true}));$('aiNote').textContent=r.note||'';renderAi();$('aiRes').classList.remove('hide')}
@@ -358,7 +399,7 @@ $('aiRetry').onclick=()=>{if(lastB64)run()};
 $('camIn').onchange=async()=>{const f=$('camIn').files[0];if(!f)return;
   $('aiSheet').classList.add('show');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
   aiMeal=guessMeal();segOn('aiMeal',aiMeal);
-  try{const {b64,url}=await shrink(f);$('aiImg').src=url;lastB64=b64}catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');return}
+  try{const {b64,url}=await shrink(f);$('aiImg').src=url;lastB64=b64;lastPhoto=url}catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');return}
   run()};
 function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
   img.onload=()=>{const m=1280,sc=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
@@ -421,7 +462,8 @@ function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div cl
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
 $('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null)items[t.dataset.k].kcal=Math.max(0,Math.round(+t.value||0));sum()};
 $('aiList').onchange=$('aiList').oninput;
-$('aiAdd').onclick=()=>{const add=items.filter(x=>x.on&&x.name.trim());if(!add.length)return;window.dkAddItems(aiMeal,add.map(x=>({name:x.name.trim(),kcal:x.kcal})));$('aiSheet').classList.remove('show')};
+$('aiAdd').onclick=()=>{const add=items.filter(x=>x.on&&x.name.trim());if(!add.length)return;window.dkAddItems(aiMeal,add.map(x=>({name:x.name.trim(),kcal:x.kcal})),lastPhoto);$('aiSheet').classList.remove('show')};
 </script>
+<script type="module" src="cloud.js"></script>
 </body>
 </html>

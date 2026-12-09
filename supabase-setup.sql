@@ -1,0 +1,183 @@
+-- 飲控日記：朋友功能的資料庫設定
+-- 在 Supabase 的 SQL Editor 貼上全部內容並按 Run，執行一次即可（重複執行也安全）。
+
+-- ===== 資料表 =====
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  nickname text not null default '',
+  friend_code text unique not null,
+  share_level text not null default 'all' check (share_level in ('all','meals','kcal')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.days (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  items jsonb not null default '[]',
+  ex jsonb not null default '[]',
+  goal int not null default 0,
+  kcal int not null default 0,
+  ex_kcal int not null default 0,
+  updated_at bigint not null default 0,
+  primary key (user_id, day)
+);
+
+create table if not exists public.private_state (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}',
+  updated_at bigint not null default 0
+);
+
+create table if not exists public.friendships (
+  id bigint generated always as identity primary key,
+  requester uuid not null references auth.users(id) on delete cascade,
+  addressee uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted')),
+  created_at timestamptz not null default now(),
+  unique (requester, addressee),
+  check (requester <> addressee)
+);
+
+-- ===== 權限（RLS）：每個人只能讀寫自己的資料，朋友的資料只能透過下面的函式讀 =====
+alter table public.profiles enable row level security;
+alter table public.days enable row level security;
+alter table public.private_state enable row level security;
+alter table public.friendships enable row level security;
+
+drop policy if exists "own profile" on public.profiles;
+create policy "own profile" on public.profiles for all to authenticated
+  using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+drop policy if exists "own days" on public.days;
+create policy "own days" on public.days for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+drop policy if exists "own private" on public.private_state;
+create policy "own private" on public.private_state for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+drop policy if exists "see own friendships" on public.friendships;
+create policy "see own friendships" on public.friendships for select to authenticated
+  using ((select auth.uid()) in (requester, addressee));
+drop policy if exists "remove own friendships" on public.friendships;
+create policy "remove own friendships" on public.friendships for delete to authenticated
+  using ((select auth.uid()) in (requester, addressee));
+-- 新增與接受邀請都走下面的函式，不開放直接寫入
+
+-- ===== 函式 =====
+create or replace function public.is_friend(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from friendships
+    where status = 'accepted' and ((requester = a and addressee = b) or (requester = b and addressee = a)));
+$$;
+
+create or replace function public.ensure_profile(p_nickname text default null) returns public.profiles
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r profiles; code text;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  select * into r from profiles where id = me;
+  if found then
+    if p_nickname is not null and length(trim(p_nickname)) > 0 then
+      update profiles set nickname = left(trim(p_nickname), 30) where id = me returning * into r;
+    end if;
+    return r;
+  end if;
+  loop
+    code := upper(substr(translate(md5(random()::text || clock_timestamp()::text), '01', ''), 1, 6));
+    exit when length(code) = 6 and not exists (select 1 from profiles where friend_code = code);
+  end loop;
+  insert into profiles (id, nickname, friend_code) values (me, left(coalesce(trim(p_nickname), ''), 30), code) returning * into r;
+  return r;
+end $$;
+
+create or replace function public.send_friend_request(p_code text) returns text
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); other uuid;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  select id into other from profiles where friend_code = upper(trim(p_code));
+  if other is null then return 'not_found'; end if;
+  if other = me then return 'self'; end if;
+  if exists (select 1 from friendships where requester = me and addressee = other) then return 'already'; end if;
+  -- 對方已經邀請過我：直接成為朋友
+  update friendships set status = 'accepted' where requester = other and addressee = me;
+  if found then return 'accepted'; end if;
+  insert into friendships (requester, addressee) values (me, other);
+  return 'sent';
+end $$;
+
+create or replace function public.respond_friend_request(p_id bigint, p_accept boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_accept then
+    update friendships set status = 'accepted' where id = p_id and addressee = auth.uid() and status = 'pending';
+  else
+    delete from friendships where id = p_id and addressee = auth.uid();
+  end if;
+end $$;
+
+create or replace function public.friends_overview(p_day date)
+returns table (fid uuid, nickname text, status text, incoming boolean, req_id bigint, kcal int, goal int, ex_kcal int)
+language sql stable security definer set search_path = public as $$
+  select o.other, p.nickname, f.status, (f.addressee = auth.uid()), f.id,
+         coalesce(d.kcal, 0), coalesce(d.goal, 0), coalesce(d.ex_kcal, 0)
+  from friendships f
+  cross join lateral (select case when f.requester = auth.uid() then f.addressee else f.requester end as other) o
+  join profiles p on p.id = o.other
+  left join days d on d.user_id = o.other and d.day = p_day and f.status = 'accepted'
+  where auth.uid() in (f.requester, f.addressee)
+  order by f.status desc, p.nickname;
+$$;
+
+create or replace function public.friend_day(p_fid uuid, p_day date) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare pr profiles; d days; its jsonb;
+begin
+  if not is_friend(auth.uid(), p_fid) then raise exception 'not friends'; end if;
+  select * into pr from profiles where id = p_fid;
+  select * into d from days where user_id = p_fid and day = p_day;
+  its := coalesce(d.items, '[]'::jsonb);
+  if pr.share_level = 'meals' then
+    select coalesce(jsonb_agg(x - 'photo'), '[]'::jsonb) into its from jsonb_array_elements(its) x;
+  end if;
+  return jsonb_build_object(
+    'nickname', pr.nickname, 'share', pr.share_level,
+    'kcal', coalesce(d.kcal, 0), 'goal', coalesce(d.goal, 0), 'ex_kcal', coalesce(d.ex_kcal, 0),
+    'items', case when pr.share_level = 'kcal' then '[]'::jsonb else its end,
+    'ex', case when pr.share_level = 'kcal' then '[]'::jsonb else coalesce(d.ex, '[]'::jsonb) end);
+end $$;
+
+revoke execute on function public.is_friend(uuid, uuid) from public, anon;
+revoke execute on function public.ensure_profile(text) from public, anon;
+revoke execute on function public.send_friend_request(text) from public, anon;
+revoke execute on function public.respond_friend_request(bigint, boolean) from public, anon;
+revoke execute on function public.friends_overview(date) from public, anon;
+revoke execute on function public.friend_day(uuid, date) from public, anon;
+grant execute on function public.is_friend(uuid, uuid) to authenticated;
+grant execute on function public.ensure_profile(text) to authenticated;
+grant execute on function public.send_friend_request(text) to authenticated;
+grant execute on function public.respond_friend_request(bigint, boolean) to authenticated;
+grant execute on function public.friends_overview(date) to authenticated;
+grant execute on function public.friend_day(uuid, date) to authenticated;
+
+-- ===== 照片（私人儲存空間，只有本人和分享等級為「全部」時的朋友看得到）=====
+insert into storage.buckets (id, name, public) values ('meal-photos', 'meal-photos', false)
+  on conflict (id) do nothing;
+
+drop policy if exists "meal photos own write" on storage.objects;
+create policy "meal photos own write" on storage.objects for insert to authenticated
+  with check (bucket_id = 'meal-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "meal photos own delete" on storage.objects;
+create policy "meal photos own delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'meal-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "meal photos read" on storage.objects;
+create or replace function public.can_see_photos(p_owner text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_owner = auth.uid()::text or exists (select 1 from profiles p
+    where p.id::text = p_owner and p.share_level = 'all' and is_friend(auth.uid(), p.id));
+$$;
+revoke execute on function public.can_see_photos(text) from public, anon;
+grant execute on function public.can_see_photos(text) to authenticated;
+create policy "meal photos read" on storage.objects for select to authenticated
+  using (bucket_id = 'meal-photos' and public.can_see_photos((storage.foldername(name))[1]));

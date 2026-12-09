@@ -14,3 +14,10 @@
 
 在「今日」頁點「智慧鏡頭：拍照分析這餐」，拍照或選照片後，Claude AI 會列出這餐的食物、份量與估計熱量，可修改後一次加入。
 可選用 Google Gemini（有免費額度）、Claude 或 OpenAI，需要自己的 API 金鑰（在「目標」頁設定，只存在手機）。Claude 用 `claude-opus-5-5`，OpenAI 用 `gpt-6.2-astra`，Gemini 用 `gemini-3.8-flash`。`anthropic-sdk.js` 是 `@anthropic-ai/sdk@1.14.0` 的瀏覽器打包版。
+
+## 朋友功能（Supabase）
+
+- `config.js` 放 Supabase 專案網址與 publishable key（可公開）
+- `supabase-setup.sql` 在 Supabase SQL Editor 執行一次，建立資料表、RLS 權限、函式與照片儲存空間
+- 登入後飲食紀錄同步到雲端；朋友只能透過 `friend_day` / `friends_overview` 函式讀取，並依對方的分享設定（飲食＋照片／只有飲食／只有熱量）遮蔽
+- `supabase.js` 是 `@supabase/supabase-js@2.119.2` 的瀏覽器打包版
