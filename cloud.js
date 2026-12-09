@@ -167,6 +167,7 @@ window.dkFriends = async () => {
   viewState();
   if (!user || !me) return;
   $('meNick').textContent = me.nickname || '我'; $('myCode').textContent = me.friend_code; seg('shareSeg', me.share_level);
+  pushView();
   await loadFriends();
 };
 async function loadFriends() {
@@ -200,7 +201,7 @@ $('shareSeg').onclick = async e => {
   if (error) { dk.toast('設定失敗，請再試一次'); return }
   me.share_level = b.dataset.v; seg('shareSeg', me.share_level); dk.toast('已更新分享設定');
 };
-$('logout').onclick = async () => { if (rt) { sb.removeChannel(rt); rt = null } $('fBadge').classList.add('hide'); await sb.auth.signOut(); user = null; me = null; viewState(); dk.toast('已登出，手機上的紀錄仍會保留') };
+$('logout').onclick = async () => { if (rt) { sb.removeChannel(rt); rt = null } $('fBadge').classList.add('hide'); setBadge(0); await dropSub(); await sb.auth.signOut(); user = null; me = null; viewState(); dk.toast('已登出，手機上的紀錄仍會保留') };
 
 // 朋友的一天
 let fd = { id: null, day: null };
@@ -239,7 +240,7 @@ async function loadUnread() {
   if (error) return;
   unread = {}; for (const r of data || []) unread[r.fid] = r.n;
   const tot = Object.values(unread).reduce((a, b) => a + b, 0), b = $('fBadge');
-  b.textContent = tot > 99 ? '99+' : tot; b.classList.toggle('hide', !tot);
+  b.textContent = tot > 99 ? '99+' : tot; b.classList.toggle('hide', !tot); setBadge(tot);
 }
 const tfmt = d => { const t = new Date(d), n = new Date(); return (t.toDateString() === n.toDateString() ? '' : `${t.getMonth() + 1}/${t.getDate()} `) + `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` };
 function drawChat(stick) {
@@ -285,6 +286,68 @@ function startRealtime() {
   } catch (e) { }
 }
 
+
+// ===== 推播通知（像 LINE 一樣跳通知）=====
+const FN = cfg.url + '/functions/v1/push';
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let pendingChat = null;
+try { const q = new URLSearchParams(location.search).get('chat'); if (q) { pendingChat = q; history.replaceState(null, '', location.pathname) } } catch (e) { }
+function b64u(s) { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, ch => ch.charCodeAt(0)) }
+async function currentSub() { if (!pushOK) return null; const r = await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null }
+async function saveSub(s) { const j = s.toJSON(); const { error } = await sb.rpc('save_push_sub', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }); if (error) throw Object.assign(new Error(error.message), { stage: 'save' }) }
+async function pushView() {
+  const btn = $('pushBtn'), note = $('pushNote'); if (!btn) return;
+  btn.classList.remove('hide'); btn.disabled = false;
+  if (!pushOK) {
+    btn.classList.add('hide');
+    note.textContent = isIOS && !standalone ? '要收到通知：先用 Safari 的「分享 → 加入主畫面」，之後從主畫面的圖示打開 App，再回來這裡按「開啟通知」（需要 iOS 16.4 以上）。' : isIOS ? '需要 iOS 16.4 以上才能收到通知，請先更新 iPhone 系統。' : '這個瀏覽器不支援通知。';
+    return;
+  }
+  if (Notification.permission === 'denied') { btn.classList.add('hide'); note.textContent = '通知被關掉了。請到 iPhone「設定 → 通知 → 飲控」打開「允許通知」，再回來這裡。'; return }
+  let s = null; try { s = Notification.permission === 'granted' ? await currentSub() : null } catch (e) { }
+  btn.textContent = s ? '關閉通知' : '開啟通知'; btn.dataset.on = s ? '1' : '';
+  note.textContent = s ? '已開啟 ✓ 朋友傳訊息時會跳出通知。每支手機要各自開啟一次。' : '朋友傳訊息給你時，手機會像 LINE 一樣跳出通知。';
+}
+$('pushBtn').onclick = async () => {
+  const btn = $('pushBtn'); if (btn.disabled) return;
+  if (btn.dataset.on) {
+    btn.disabled = true;
+    try { const s = await currentSub(); if (s) { await sb.rpc('delete_push_sub', { p_endpoint: s.endpoint }); await s.unsubscribe() } dk.toast('已關閉通知') }
+    catch (e) { dk.toast('關閉失敗，請再試一次') } finally { pushView() }
+    return;
+  }
+  const ask = Notification.requestPermission(); // 一定要在按鈕當下就請求權限（iPhone 規定）
+  btn.disabled = true;
+  try {
+    if (await ask !== 'granted') { dk.toast('沒有允許通知'); return }
+    const reg = await navigator.serviceWorker.ready;
+    let s = await reg.pushManager.getSubscription();
+    if (!s) {
+      let key = null;
+      try { const r = await fetch(FN, { headers: { apikey: cfg.key } }); if (r.ok) key = (await r.json()).key } catch (e) { }
+      if (!key) throw Object.assign(new Error('no key'), { stage: 'key' });
+      s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+    }
+    await saveSub(s); dk.toast('已開啟通知');
+  } catch (e) {
+    console.warn('push', e);
+    dk.toast(e.stage === 'key' ? '開啟失敗：雲端的推播程式（push）還沒設定好' : e.stage === 'save' ? '開啟失敗：請先在 Supabase 執行推播的 SQL 設定' : '開啟失敗，請再試一次');
+  } finally { pushView() }
+};
+async function refreshSub() { try { if (pushOK && Notification.permission === 'granted') { const s = await currentSub(); if (s) await saveSub(s) } } catch (e) { } }
+async function dropSub() { try { const s = await currentSub(); if (s) await sb.rpc('delete_push_sub', { p_endpoint: s.endpoint }) } catch (e) { } }
+async function openChatFrom(fid) {
+  if (!fid) return;
+  if (!user) { pendingChat = fid; return }
+  let nick = '朋友';
+  try { const { data } = await sb.rpc('friends_overview', { p_day: dk.key(new Date()) }); const f = (data || []).find(x => x.fid === fid); if (f && f.nickname) nick = f.nickname } catch (e) { }
+  openChat(fid, nick);
+}
+if (pushOK) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'chat') openChatFrom(e.data.from) });
+function setBadge(n) { try { if (navigator.setAppBadge) n ? navigator.setAppBadge(n) : navigator.clearAppBadge() } catch (e) { } }
+
 // 登入／註冊
 $('authSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; authMode = b.dataset.v; seg('authSeg', authMode); $('nickRow').classList.toggle('hide', authMode !== 'up'); $('aGo').textContent = authMode === 'up' ? '註冊並登入' : '登入'; $('aPw').autocomplete = authMode === 'up' ? 'new-password' : 'current-password' };
 function authErr(e) {
@@ -316,7 +379,8 @@ async function afterLogin(u, nick) {
   const { data, error } = await sb.rpc('ensure_profile', { p_nickname: nick });
   if (!error) me = data;
   try { await pull() } catch (e) { setSync('尚未同步，稍後自動重試'); schedule(30000) }
-  window.dkSyncPhotos(); loadUnread(); startRealtime();
+  window.dkSyncPhotos(); loadUnread(); startRealtime(); refreshSub();
+  if (pendingChat) { const f = pendingChat; pendingChat = null; openChatFrom(f) }
   if (!$('v-friends').classList.contains('hide')) window.dkFriends();
 }
 

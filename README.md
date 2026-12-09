@@ -21,3 +21,8 @@
 - `supabase-setup.sql` 在 Supabase SQL Editor 執行一次，建立資料表、RLS 權限、函式與照片儲存空間
 - 登入後飲食紀錄同步到雲端；朋友只能透過 `friend_day` / `friends_overview` 函式讀取，並依對方的分享設定（飲食＋照片／只有飲食／只有熱量）遮蔽
 - `supabase.js` 是 `@supabase/supabase-js@2.119.2` 的瀏覽器打包版
+
+## 聊天推播通知
+- `supabase-push.sql`：推播訂閱表 `push_subs`、內部設定 `push_config`（只有 Edge Function 讀得到）、`save_push_sub` / `delete_push_sub`，以及新訊息觸發器（用 pg_net 呼叫 Edge Function）
+- `supabase/functions/push/index.ts`：Edge Function `push`（需關閉 JWT 驗證；以 `x-push-secret` 驗證觸發器）。第一次呼叫時自動產生 VAPID 金鑰並存進 `push_config`
+- iPhone 需 iOS 16.4 以上，且要從主畫面圖示開啟 App 才能開啟通知

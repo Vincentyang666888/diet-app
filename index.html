@@ -177,7 +177,7 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 22 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 23 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -195,6 +195,7 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
       <div style="display:flex;gap:10px;align-items:center"><b class="num" id="myCode" style="font-size:30px;letter-spacing:.12em;flex:1"></b><button class="btn" id="copyCode" style="width:auto;margin:0;padding:0 18px;min-height:44px">複製</button></div>
       <label>朋友可以看到</label>
       <div class="seg" id="shareSeg"><button data-v="all">飲食＋照片</button><button data-v="meals">只有飲食</button><button data-v="kcal">只有熱量</button></div></div>
+    <div class="card" id="pushCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">訊息通知</h3><button class="btn" id="pushBtn" style="width:auto;margin:0;padding:0 18px;min-height:44px">開啟通知</button></div><p class="note" id="pushNote">朋友傳訊息給你時，手機會像 LINE 一樣跳出通知。</p></div>
     <div class="card"><h3 style="margin:0">加朋友</h3>
       <div class="row2" style="align-items:end"><div><label for="fCode">輸入朋友的好友代碼</label><input id="fCode" maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"></div><button class="btn" id="fSend" style="margin-top:0">送出邀請</button></div>
       <p class="note">對方按「接受」後，你們就能看到彼此每天的飲食。</p></div>
