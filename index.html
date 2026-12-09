@@ -97,6 +97,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 .ai{display:grid;grid-template-columns:28px minmax(0,1fr) 88px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .ai input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--hot)}
 .ai .nm input{min-height:40px;padding:6px 10px}.ai small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.ai select{min-height:36px;font-size:14px;padding:4px 8px;margin-top:4px;width:auto}
 .ai input.kc{min-height:40px;padding:6px 8px;text-align:right}
 .err{color:var(--over);font-size:15px}
 .fr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:start;font:inherit;color:var(--ink)}
@@ -227,7 +228,10 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 </div></div>
 <div class="sheet" id="aiSheet"><div class="in">
   <div style="display:flex;justify-content:space-between;align-items:center"><h2>智慧鏡頭分析</h2><button class="ghost" id="aiX" aria-label="關閉">✕</button></div>
-  <img class="shot" id="aiImg" alt="這餐的照片">
+  <img class="shot hide" id="aiImg" alt="這餐的照片">
+  <label for="aiHint">補充說明（選填）</label><textarea id="aiHint" rows="2" maxlength="200" placeholder="例如：青菜是燙的、少油；飯只吃半碗" style="width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical"></textarea>
+  <button class="btn" id="aiPick">拍照或選照片</button>
+  <button class="btn hide" id="aiRe" style="background:var(--ink);color:var(--bg)">依補充說明重新分析</button>
   <div class="spin" id="aiBusy"><i></i><span id="aiBusyT">AI 正在辨識食物與熱量…</span></div>
   <p class="err hide" id="aiErr"></p>
   <button class="btn hide" id="aiRetry">重試</button>
@@ -237,7 +241,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <div class="result"><span>合計</span><b class="num" id="aiSum">0</b><span>大卡</span></div>
     <label>加入到</label><div class="seg" id="aiMeal" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button data-v="b">早餐</button><button data-v="l">午餐</button><button data-v="d">晚餐</button><button data-v="s">點心</button></div>
     <button class="btn" id="aiAdd">加入勾選的食物</button>
-    <p class="note">AI 估算可能有誤差，可以先修改名稱和熱量再加入。</p>
+    <p class="note">AI 估算可能有誤差。烹調方式選錯時直接切換，熱量會自動重算；也可以直接改名稱和熱量。</p>
   </div>
 </div></div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="undo">復原</button></div>
@@ -433,26 +437,32 @@ function segOn(id,v){for(const b of $(id).children)b.classList.toggle('on',b.dat
 keyState();
 $('aiMeal').onclick=e=>{const b=e.target.closest('button');if(b){aiMeal=b.dataset.v;segOn('aiMeal',aiMeal)}};
 $('aiX').onclick=()=>$('aiSheet').classList.remove('show');
-$('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 AI 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}$('camIn').value='';$('camIn').click()};
+function prep(){lastB64=null;lastPhoto=null;$('aiImg').classList.add('hide');$('aiHint').value='';$('aiPick').classList.remove('hide');$('aiRe').classList.add('hide');
+  $('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');$('aiBusy').classList.add('hide');aiMeal=guessMeal();segOn('aiMeal',aiMeal)}
+$('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 AI 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}prep();$('aiSheet').classList.add('show')};
+$('aiPick').onclick=()=>{$('camIn').value='';$('camIn').click()};
+$('aiRe').onclick=()=>{if(lastB64)run()};
 let lastB64=null,lastPhoto=null;
 async function run(){
   $('aiBusy').classList.remove('hide');busy('AI 正在辨識食物與熱量…');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
   try{const r=await analyze(lastB64);items=r.items.map(x=>({...x,on:true}));$('aiNote').textContent=r.note||'';renderAi();$('aiRes').classList.remove('hide')}
   catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');if(e.status!==401)$('aiRetry').classList.remove('hide')}
-  finally{$('aiBusy').classList.add('hide')}}
+  finally{$('aiBusy').classList.add('hide');if(lastB64)$('aiRe').classList.remove('hide')}}
 $('aiRetry').onclick=()=>{if(lastB64)run()};
 $('camIn').onchange=async()=>{const f=$('camIn').files[0];if(!f)return;
   $('aiSheet').classList.add('show');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');$('aiRetry').classList.add('hide');
-  aiMeal=guessMeal();segOn('aiMeal',aiMeal);
-  try{const {b64,url}=await shrink(f);$('aiImg').src=url;lastB64=b64;lastPhoto=url}catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');return}
+  try{const {b64,url}=await shrink(f);$('aiImg').src=url;$('aiImg').classList.remove('hide');$('aiPick').classList.add('hide');lastB64=b64;lastPhoto=url}catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide');return}
   run()};
 function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
   img.onload=()=>{const m=1280,sc=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(u);res({b64:d.split(',')[1],url:d})};
   img.onerror=()=>rej(new Error('照片讀取失敗，請換一張'));img.src=u})}
-const SCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},kcal:{type:'integer'}},required:['name','portion','kcal'],additionalProperties:false}},note:{type:'string'}},required:['items','note'],additionalProperties:false};
-const PROMPT='你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），估計份量與熱量（大卡，整數）。分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。name 用繁體中文，portion 寫估計份量（如「一碗約 200 克」）。note 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。';
-function clean(j){return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>({name:String(x.name),portion:String(x.portion||''),kcal:Math.max(0,Math.round(+x.kcal||0))})),note:String(j.note||'')}}
+const COOK=[['none','不適用',0],['raw','生食',0],['boil','燙／水煮',0],['steam','蒸',0],['braise','滷',30],['grill','烤',20],['dress','涼拌',40],['stirfry','炒',90],['panfry','煎',70],['deepfry','炸',150]];
+const CK=Object.fromEntries(COOK.map(c=>[c[0],c]));
+const SCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},method:{type:'string',enum:COOK.map(c=>c[0])},base_kcal:{type:'integer'}},required:['name','portion','method','base_kcal'],additionalProperties:false}},note:{type:'string'}},required:['items','note'],additionalProperties:false};
+let PROMPT='';
+function buildPrompt(){const h=$('aiHint').value.trim();PROMPT='你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。\n每一樣食物回傳：name（繁體中文，不要在名稱裡寫烹調方式以外的說明）、portion（估計份量，如「一碗約 200 克」）、method（烹調方式，從 none 不適用、raw 生食、boil 燙或水煮、steam 蒸、braise 滷、grill 烤、dress 涼拌、stirfry 炒、panfry 煎、deepfry 炸 中選一個；白飯、水果、飲料等選 none）、base_kcal（食材本身的熱量，整數大卡，不含烹調額外加的油、麵衣、醬汁；這部分會由程式依 method 另外加上）。\nnote 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。'+(h?'\n使用者補充說明（以此為準，優先於你從照片的判斷）：'+h:'')}
+function clean(j){return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>{const m=CK[x.method]?x.method:'none',b=Math.max(0,Math.round(+(x.base_kcal??x.kcal)||0));return{name:String(x.name),portion:String(x.portion||''),method:m,base:b,kcal:b+CK[m][2]}}),note:String(j.note||'')}}
 async function analyzeOpenAI(b64){
   const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'Authorization':'Bearer '+getKey(),'Content-Type':'application/json'},
     body:JSON.stringify({model:'gpt-6.2-astra',input:[{role:'user',content:[{type:'input_image',image_url:'data:image/jpeg;base64,'+b64},{type:'input_text',text:PROMPT}]}],
@@ -463,7 +473,7 @@ async function analyzeOpenAI(b64){
   if(!txt){for(const o of j.output||[])for(const c of o.content||[]){if(c.type==='refusal')throw new Error('AI 無法分析這張照片，請換一張');if(c.type==='output_text')txt=c.text}}
   if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(txt))}
-const GSCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},kcal:{type:'integer'}},required:['name','portion','kcal']}},note:{type:'string'}},required:['items','note']};
+const GSCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},method:{type:'string',enum:COOK.map(c=>c[0])},base_kcal:{type:'integer'}},required:['name','portion','method','base_kcal']}},note:{type:'string'}},required:['items','note']};
 const GMODELS=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=t=>{$('aiBusyT').textContent=t};
@@ -492,7 +502,7 @@ async function geminiOnce(b64,model){
   const txt=((c.content&&c.content.parts)||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join('').trim().replace(/^```(?:json)?\s*|\s*```$/g,'');
   if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(txt))}
-async function analyze(b64){if(prov==='gemini')return analyzeGemini(b64);if(prov==='openai')return analyzeOpenAI(b64);const Anthropic=await sdk();
+async function analyze(b64){buildPrompt();if(prov==='gemini')return analyzeGemini(b64);if(prov==='openai')return analyzeOpenAI(b64);const Anthropic=await sdk();
   const client=new Anthropic({apiKey:getKey(),dangerouslyAllowBrowser:true});
   const resp=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:16000,
     betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
@@ -503,9 +513,11 @@ async function analyze(b64){if(prov==='gemini')return analyzeGemini(b64);if(prov
   const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(t.text))}
 function errMsg(e){if(e&&e.final)return e.message;if(e&&e.status>=500)return 'AI 服務目前太忙，請稍等一下再按「重試」。';const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
-function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
+function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small><select data-m="${i}" aria-label="烹調方式">${COOK.map(c=>`<option value="${c[0]}" ${c[0]===x.method?'selected':''}>${c[1]}${c[2]?' +'+c[2]:''}</option>`).join('')}</select></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
-$('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null)items[t.dataset.k].kcal=Math.max(0,Math.round(+t.value||0));sum()};
+$('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null){const it=items[t.dataset.k];it.kcal=Math.max(0,Math.round(+t.value||0));it.base=Math.max(0,it.kcal-CK[it.method][2])}
+  if(t.dataset.m!=null&&e.type==='change'){const it=items[t.dataset.m];it.method=t.value;it.kcal=it.base+CK[it.method][2];const k=$('aiList').querySelector(`[data-k="${t.dataset.m}"]`);if(k)k.value=it.kcal}
+  sum()};
 $('aiList').onchange=$('aiList').oninput;
 $('aiAdd').onclick=()=>{const add=items.filter(x=>x.on&&x.name.trim());if(!add.length)return;window.dkAddItems(aiMeal,add.map(x=>({name:x.name.trim(),kcal:x.kcal})),lastPhoto);$('aiSheet').classList.remove('show')};
 </script>
