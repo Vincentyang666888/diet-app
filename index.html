@@ -277,7 +277,7 @@ const KEYS={claude:'dk.apikey',openai:'dk.openaikey',gemini:'dk.geminikey'};
 const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 let prov=ls.get('dk.aiprov')||(ls.get('dk.apikey')?'claude':ls.get('dk.openaikey')?'openai':'gemini');
 const getKey=()=>ls.get(KEYS[prov]);
-const HELP={gemini:'使用 Google Gemini，<b>有免費額度</b>，不用綁信用卡。申請步驟：1. 打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 並用 Google 帳號登入 2. 按「Create API key」（建立 API 金鑰），專案用預設的即可 3. 複製金鑰（AIza 開頭）貼到下面。免費額度有每日次數上限，用完隔天會恢復。',
+const HELP={gemini:'使用 Google Gemini，<b>有免費額度</b>，不用綁信用卡。申請步驟：1. 打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 並用 Google 帳號登入 2. 按「Create API key」（建立 API 金鑰），專案用預設的即可 3. 複製金鑰（AQ. 或 AIza 開頭都可以）貼到下面。免費額度有每日次數上限，用完隔天會恢復。',
 claude:'使用 Claude AI。到 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> 建立金鑰並儲值後貼在下面。每次分析約新台幣 0.3 到 0.6 元。',
   openai:'使用 OpenAI（ChatGPT 的公司）。到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI Platform</a> 建立金鑰並儲值後貼在下面。費用依 OpenAI 的價格計算。'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -285,7 +285,7 @@ let aiMeal='l',items=[],AnthropicP=null;
 const sdk=()=>AnthropicP||(AnthropicP=import('./anthropic-sdk.js').then(m=>m.default));
 const NAME={claude:'Claude',openai:'OpenAI',gemini:'Gemini'};
 function keyState(){const k=getKey();segOn('provSeg',prov);$('provHelp').innerHTML=HELP[prov]+' 金鑰只存在這支手機，照片只會傳給你選的 AI 公司分析。';
-  $('keyLabel').textContent=NAME[prov]+' API 金鑰';$('apiKey').placeholder={claude:'sk-ant-...',openai:'sk-...',gemini:'AIza...'}[prov];
+  $('keyLabel').textContent=NAME[prov]+' API 金鑰';$('apiKey').placeholder={claude:'sk-ant-...',openai:'sk-...',gemini:'AQ.... 或 AIza...'}[prov];
   $('keyState').textContent=k?'已儲存 '+NAME[prov]+' 金鑰（結尾 '+k.slice(-4)+'），智慧鏡頭目前使用 '+NAME[prov]:'尚未設定 '+NAME[prov]+' 金鑰';$('apiKey').value=''}
 $('provSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;prov=b.dataset.v;ls.set('dk.aiprov',prov);keyState()};
 $('saveKey').onclick=()=>{const v=$('apiKey').value.trim();ls.set(KEYS[prov],v);keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
@@ -325,6 +325,7 @@ async function analyzeGemini(b64){
       generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA}})});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const m=(j.error&&j.error.message)||('Gemini 錯誤 '+r.status);const e=new Error(m);e.status=r.status;
+    if(/ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(JSON.stringify(j))){e.message='Google 不接受這組金鑰。請到 AI Studio 重新建立一組金鑰，完整複製後再貼一次（前後不要有空白）。若仍失敗，可能要等 Google 修正此問題。';throw e}
     if(r.status===400&&/API key/i.test(m))e.status=401;if(r.status===403)e.status=401;throw e}
   const c=(j.candidates||[])[0];
   if(!c){throw new Error(j.promptFeedback&&j.promptFeedback.blockReason?'AI 無法分析這張照片，請換一張':'AI 沒有回傳結果，請再試一次')}
