@@ -169,7 +169,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 20 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 21 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -360,7 +360,7 @@ $('chips').innerHTML=FOODS.map((f,i)=>`<button data-f="${i}">${esc(f[0])} · ${f
 $('fAi').onclick=async()=>{const n=$('fn').value.trim();if(!n){$('fn').focus();toast('先輸入食物名稱，例如「雞腿」或「滷雞腿一隻」');return}
   if(!window.dkAiText){toast('AI 還在載入，請稍等一下');return}
   const b=$('fAi');b.disabled=true;b.textContent='AI 估算中…';$('fAiNote').classList.add('hide');
-  try{const r=await window.dkAiText(n);$('fk').value=r.kcal;$('fAiNote').textContent=`AI 估算：${r.portion?r.portion+'，':''}約 ${r.kcal} 大卡。${r.note||''}可以自己修改。`;$('fAiNote').classList.remove('hide')}
+  try{const r=await window.dkAiText(n,k=>{b.textContent=`AI 比較忙，自動重試中（第 ${k} 次）…`});$('fk').value=r.kcal;$('fAiNote').textContent=`AI 估算：${r.portion?r.portion+'，':''}約 ${r.kcal} 大卡。${r.note||''}可以自己修改。`;$('fAiNote').classList.remove('hide')}
   catch(e){$('fAiNote').textContent=e.message||'估算失敗，請再試一次';$('fAiNote').classList.remove('hide')}
   finally{b.disabled=false;b.textContent='AI 估算熱量'}};
 $('chips').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=FOODS[b.dataset.f];$('fn').value=f[0];$('fk').value=f[1]};
@@ -556,20 +556,22 @@ async function analyze(b64){buildPrompt();if(prov==='gemini')return analyzeGemin
 const TSCHEMA={type:'object',properties:{portion:{type:'string'},kcal:{type:'integer'},note:{type:'string'}},required:['portion','kcal','note'],additionalProperties:false};
 const TGSCHEMA={type:'object',properties:{portion:{type:'string'},kcal:{type:'integer'},note:{type:'string'}},required:['portion','kcal','note']};
 const tprompt=t=>'你是營養師。使用者輸入了一樣食物（可能含份量與做法）：「'+t+'」。請以台灣常見的做法與份量，估計「一份」的熱量（大卡，整數，含一般烹調用油）。portion 寫你假設的份量與做法（繁體中文，例如「一隻約 150 克，滷」）。note 用一句繁體中文提醒影響熱量最大的因素（例如有沒有吃皮、炸或滷差多少）。';
-window.dkAiText=async(text)=>{
+window.dkAiText=async(text,prog=()=>{})=>{
   if(!getKey())throw new Error('請先到「目標」頁設定 AI 金鑰，才能用 AI 估算。');
   const P=tprompt(text.slice(0,100));let out;
   try{
-    if(prov==='gemini'){let last;for(const [model,ms] of [['gemini-3.5-flash-lite',15000],['gemini-3.8-flash',20000]]){const to=withTimeout(ms);
+    if(prov==='gemini'){let last,n=0;const t0=Date.now();outer:for(const [model,ms] of [['gemini-3.5-flash-lite',12000],['gemini-3.8-flash',15000],['gemini-3.6-flash',15000]])for(let a=0;a<2;a++){if(Date.now()-t0>45000)break outer;if(n++)prog(n);const to=withTimeout(ms);
         try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{signal:to.signal,method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
             body:JSON.stringify({contents:[{role:'user',parts:[{text:P}]}],generationConfig:{responseMimeType:'application/json',responseSchema:TGSCHEMA,...(noThink[model]?{}:{thinkingConfig:{thinkingLevel:'minimal'}})}})});
           const j=await r.json().catch(()=>({}));
           if(!r.ok){if(r.status===400&&/think/i.test(JSON.stringify(j))){noThink[model]=1}const e=new Error((j.error&&j.error.message)||'Gemini 錯誤');e.status=r.status;if(r.status===403||(r.status===400&&/API key/i.test(e.message)))e.status=401;throw e}
           const txt=(((j.candidates||[])[0]||{}).content||{parts:[]}).parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join('').trim().replace(/^```(?:json)?\s*|\s*```$/g,'');
-          out=JSON.parse(txt);break}
-        catch(e){last=to.signal.aborted?Object.assign(new Error('AI 回應太慢'),{timeout:true}):e;if(last.status===401)throw last}
+          if(!txt){const e=new Error('empty');e.status=503;throw e}out=JSON.parse(txt);break outer}
+        catch(e){to.done();last=to.signal.aborted?Object.assign(new Error('AI 回應太慢'),{timeout:true}):e;
+          if(last.status===401||(last.status>=400&&last.status<500&&last.status!==429&&last.status!==408))throw last;
+          if(last.status===429||last.timeout)continue outer;if(a===0)await sleep(700)}
         finally{to.done()}}
-      if(!out)throw last}
+      if(!out){const e=new Error(last&&last.status===429?'今天的免費額度可能用完了，請明天再試，或先自己輸入熱量。':'AI 目前比較忙，自動重試幾次都沒成功。請過幾秒再按一次「AI 估算熱量」。');e.final=true;throw e}}
     else if(prov==='openai'){const to=withTimeout(30000);try{const r=await fetch('https://api.openai.com/v1/responses',{signal:to.signal,method:'POST',headers:{'Authorization':'Bearer '+getKey(),'Content-Type':'application/json'},
         body:JSON.stringify({model:'gpt-6.2-astra',input:P,text:{format:{type:'json_schema',name:'food',schema:TSCHEMA,strict:true}},...(oaiNoReason?{}:{reasoning:{effort:'low'}})})});
         const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error((j.error&&j.error.message)||'OpenAI 錯誤');e.status=r.status;e.code=j.error&&j.error.code;throw e}
@@ -579,7 +581,7 @@ window.dkAiText=async(text)=>{
         output_config:{effort:'low',format:{type:'json_schema',schema:TSCHEMA}},messages:[{role:'user',content:P}]});
       if(resp.stop_reason==='refusal')throw new Error('AI 無法估算這個項目');
       const t=resp.content.find(b=>b.type==='text');out=JSON.parse(t.text)}
-  }catch(e){throw new Error(errMsg(e))}
+  }catch(e){throw new Error(errMsg(e).replace('再按「重試」','再按一次「AI 估算熱量」'))}
   return{kcal:Math.max(0,Math.round(+out.kcal||0)),portion:String(out.portion||''),note:String(out.note||'')}};
 function errMsg(e){if(e&&e.final)return e.message;if(/timed out|timeout/i.test(e&&e.message||''))return 'AI 回應太慢，請稍後再按「重試」。';if(e&&e.status>=500)return 'AI 服務目前太忙，請稍等一下再按「重試」。';const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
 function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small><select data-m="${i}" aria-label="烹調方式">${COOK.map(c=>`<option value="${c[0]}" ${c[0]===x.method?'selected':''}>${c[1]}${c[2]?' +'+c[2]:''}</option>`).join('')}</select></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
