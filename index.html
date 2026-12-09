@@ -165,11 +165,11 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><label for="bgPick" style="margin:0;flex:1">自選顏色</label><input type="color" id="bgPick" value="#ffffff" style="width:64px;padding:4px"></div>
     <p class="note">選了背景顏色後，文字會自動換成深色或淺色，維持看得清楚。</p></div>
   <div class="card"><h3 style="margin:0">資料備份</h3>
-    <p class="note" style="font-size:15px">資料只存在這支手機。建議偶爾匯出一份備份到「檔案」或 LINE 記事本，換手機或刪掉 App 後可以匯入還原。</p>
+    <p class="note" style="font-size:15px">資料只存在這支手機（登入朋友功能後也會同步到雲端）。建議偶爾匯出一份備份到「檔案」或 LINE 記事本，換手機或刪掉 App 後可以匯入還原。</p>
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 14 版（有補充說明與烹調方式）</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -411,7 +411,9 @@ $('bkIn').onclick=()=>{$('bkFile').value='';$('bkFile').click()};
 $('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;
   try{const j=JSON.parse(await f.text());if(!j||!j.data||typeof j.data!=='object')throw 0;restoreFrom(j.data);try{sessionStorage.setItem('dk.restored','1')}catch(e){}setTimeout(()=>location.reload(),400)}catch(e){toast('這不是飲控日記的備份檔')}};
 $('bkInfo').textContent=(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'你現在是從主畫面 App 開啟。':'你現在是用瀏覽器開啟。注意：iPhone 上「Safari 網頁」和「主畫面 App」的資料是分開存的。';
-try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+try{if('serviceWorker'in navigator&&location.protocol==='https:'){const had=!!navigator.serviceWorker.controller;let done=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done){done=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update()})}).catch(()=>{})}}catch(e){}
 }
 </script>
 <script type="module">
