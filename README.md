@@ -12,4 +12,4 @@
 ## 智慧鏡頭（AI 分析）
 
 在「今日」頁點「智慧鏡頭：拍照分析這餐」，拍照或選照片後，Claude AI 會列出這餐的食物、份量與估計熱量，可修改後一次加入。
-可選用 Claude 或 OpenAI，需要自己的 API 金鑰（在「目標」頁設定，只存在手機）。Claude 用 `claude-opus-5-5`，OpenAI 用 `gpt-6.2-astra`。`anthropic-sdk.js` 是 `@anthropic-ai/sdk@1.14.0` 的瀏覽器打包版。
+可選用 Google Gemini（有免費額度）、Claude 或 OpenAI，需要自己的 API 金鑰（在「目標」頁設定，只存在手機）。Claude 用 `claude-opus-5-5`，OpenAI 用 `gpt-6.2-astra`，Gemini 用 `gemini-3.8-flash`。`anthropic-sdk.js` 是 `@anthropic-ai/sdk@1.14.0` 的瀏覽器打包版。

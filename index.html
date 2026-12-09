@@ -131,7 +131,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note">計算方式：Mifflin-St Jeor 公式算基礎代謝，乘上活動量；減重每天少 500 大卡（約每週 0.5 公斤），增重多 300 大卡。僅供參考，有疾病或特殊狀況請諮詢醫師或營養師。</p>
   </div>
   <div class="card"><h3 style="margin:0">智慧鏡頭設定</h3>
-    <label>使用哪個 AI</label><div class="seg" id="provSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-v="claude">Claude</button><button data-v="openai">OpenAI</button></div>
+    <label>使用哪個 AI</label><div class="seg" id="provSeg"><button data-v="gemini">Gemini</button><button data-v="claude">Claude</button><button data-v="openai">OpenAI</button></div>
     <p class="note" style="font-size:15px" id="provHelp"></p>
     <label for="apiKey" id="keyLabel">API 金鑰</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
     <button class="btn" id="saveKey">儲存金鑰</button><p class="note" id="keyState"></p></div>
@@ -273,18 +273,19 @@ try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.servi
 </script>
 <script type="module">
 const $=id=>document.getElementById(id);
-const KEYS={claude:'dk.apikey',openai:'dk.openaikey'};
+const KEYS={claude:'dk.apikey',openai:'dk.openaikey',gemini:'dk.geminikey'};
 const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
-let prov=ls.get('dk.aiprov')||'claude';
+let prov=ls.get('dk.aiprov')||(ls.get('dk.apikey')?'claude':ls.get('dk.openaikey')?'openai':'gemini');
 const getKey=()=>ls.get(KEYS[prov]);
-const HELP={claude:'使用 Claude AI。到 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> 建立金鑰並儲值後貼在下面。每次分析約新台幣 0.3 到 0.6 元。',
+const HELP={gemini:'使用 Google Gemini，<b>有免費額度</b>，不用綁信用卡。申請步驟：1. 打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 並用 Google 帳號登入 2. 按「Create API key」（建立 API 金鑰），專案用預設的即可 3. 複製金鑰（AIza 開頭）貼到下面。免費額度有每日次數上限，用完隔天會恢復。',
+claude:'使用 Claude AI。到 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> 建立金鑰並儲值後貼在下面。每次分析約新台幣 0.3 到 0.6 元。',
   openai:'使用 OpenAI（ChatGPT 的公司）。到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI Platform</a> 建立金鑰並儲值後貼在下面。費用依 OpenAI 的價格計算。'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let aiMeal='l',items=[],AnthropicP=null;
 const sdk=()=>AnthropicP||(AnthropicP=import('./anthropic-sdk.js').then(m=>m.default));
-const NAME={claude:'Claude',openai:'OpenAI'};
+const NAME={claude:'Claude',openai:'OpenAI',gemini:'Gemini'};
 function keyState(){const k=getKey();segOn('provSeg',prov);$('provHelp').innerHTML=HELP[prov]+' 金鑰只存在這支手機，照片只會傳給你選的 AI 公司分析。';
-  $('keyLabel').textContent=NAME[prov]+' API 金鑰';$('apiKey').placeholder=prov==='claude'?'sk-ant-...':'sk-...';
+  $('keyLabel').textContent=NAME[prov]+' API 金鑰';$('apiKey').placeholder={claude:'sk-ant-...',openai:'sk-...',gemini:'AIza...'}[prov];
   $('keyState').textContent=k?'已儲存 '+NAME[prov]+' 金鑰（結尾 '+k.slice(-4)+'），智慧鏡頭目前使用 '+NAME[prov]:'尚未設定 '+NAME[prov]+' 金鑰';$('apiKey').value=''}
 $('provSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;prov=b.dataset.v;ls.set('dk.aiprov',prov);keyState()};
 $('saveKey').onclick=()=>{const v=$('apiKey').value.trim();ls.set(KEYS[prov],v);keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
@@ -317,7 +318,20 @@ async function analyzeOpenAI(b64){
   if(!txt){for(const o of j.output||[])for(const c of o.content||[]){if(c.type==='refusal')throw new Error('AI 無法分析這張照片，請換一張');if(c.type==='output_text')txt=c.text}}
   if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(txt))}
-async function analyze(b64){if(prov==='openai')return analyzeOpenAI(b64);const Anthropic=await sdk();
+const GSCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},kcal:{type:'integer'}},required:['name','portion','kcal']}},note:{type:'string'}},required:['items','note']};
+async function analyzeGemini(b64){
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{role:'user',parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:PROMPT}]}],
+      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA}})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const m=(j.error&&j.error.message)||('Gemini 錯誤 '+r.status);const e=new Error(m);e.status=r.status;
+    if(r.status===400&&/API key/i.test(m))e.status=401;if(r.status===403)e.status=401;throw e}
+  const c=(j.candidates||[])[0];
+  if(!c){throw new Error(j.promptFeedback&&j.promptFeedback.blockReason?'AI 無法分析這張照片，請換一張':'AI 沒有回傳結果，請再試一次')}
+  const txt=((c.content&&c.content.parts)||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join('').trim().replace(/^```(?:json)?\s*|\s*```$/g,'');
+  if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
+  return clean(JSON.parse(txt))}
+async function analyze(b64){if(prov==='gemini')return analyzeGemini(b64);if(prov==='openai')return analyzeOpenAI(b64);const Anthropic=await sdk();
   const client=new Anthropic({apiKey:getKey(),dangerouslyAllowBrowser:true});
   const resp=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:16000,
     betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
@@ -327,7 +341,7 @@ async function analyze(b64){if(prov==='openai')return analyzeOpenAI(b64);const A
   if(resp.stop_reason==='refusal')throw new Error('AI 無法分析這張照片，請換一張');
   const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(t.text))}
-function errMsg(e){const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return '請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
+function errMsg(e){const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
 function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
 $('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null)items[t.dataset.k].kcal=Math.max(0,Math.round(+t.value||0));sum()};
