@@ -107,6 +107,8 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:10px}
 .sw button{aspect-ratio:1;border-radius:50%;border:2px solid var(--line);min-height:44px;font-size:12px;color:var(--mute);background:var(--bg)}
 .sw button.on{outline:3px solid var(--hot);outline-offset:2px}
+.tips{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--bg);border-left:4px solid var(--hot)}
+.tips b{display:block;font-size:16px;margin-bottom:4px}.tips ul{margin:6px 0 0;padding-left:1.2em;font-size:15px}.tips li{margin:4px 0}
 .hide{display:none!important}
 @media(prefers-reduced-motion:no-preference){.ring circle.p{transition:stroke-dashoffset .6s ease}}
 </style>
@@ -146,6 +148,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
       <option value="1.2">久坐（幾乎不運動）</option><option value="1.375">輕度（每週運動 1–3 天）</option><option value="1.55">中度（每週運動 3–5 天）</option><option value="1.725">高度（每週運動 6–7 天）</option><option value="1.9">非常高（勞力工作或一天兩練）</option></select>
     <div class="result"><span>每日建議</span><b class="num" id="calc">—</b><span>大卡</span></div>
     <p class="note" id="calcNote"></p>
+    <div class="tips hide" id="tips"></div>
     <label for="custom">自訂每日目標（選填，留空用建議值）</label><input id="custom" type="number" inputmode="numeric" placeholder="例如 1600">
     <button class="btn" id="saveP">儲存目標</button>
     <p class="note">計算方式：Mifflin-St Jeor 公式算基礎代謝，乘上活動量；減重每天少 500 大卡（約每週 0.5 公斤），增重多 300 大卡。有在「今日」記錄運動的話，活動量建議選「久坐」或「輕度」，避免運動熱量被算兩次。僅供參考，有疾病或特殊狀況請諮詢醫師或營養師。</p>
@@ -307,7 +310,24 @@ function fillSet(){
 function seg(id,v){for(const b of $(id).children)b.classList.toggle('on',b.dataset.v===v)}
 const segVal=id=>($(id).querySelector('.on')||{}).dataset?.v;
 function readForm(){return{goal:segVal('goalSeg')||'lose',sex:segVal('sexSeg')||'f',age:+$('age').value,ht:+$('ht').value,wt:+$('wt').value,tw:+$('tw').value||null,act:+$('act').value,custom:+$('custom').value||null}}
-function liveCalc(){const c=calc(readForm());$('calc').textContent=c?fmt(c.target):'—';
+function tipsFor(f,c){const t=fmt(c.target),wt=f.wt,lo=f.sex==='m'?1500:1200,pr=(a,b)=>`${Math.round(wt*a)}–${Math.round(wt*b)} 克`;
+  if(f.goal==='lose')return`<b>每天吃到約 ${t} 大卡，就有機會慢慢變瘦</b><ul>
+<li>${c.floored?`這已經是建議的最低熱量，比你每天消耗的少約 ${fmt(c.tdee-c.target)} 大卡，所以會瘦得比每週 0.5 公斤慢一些，這是正常的。`:'這個數字比你每天消耗的少約 500 大卡，平均每週大約減 0.5 公斤。不用吃得比它更少。'}</li>
+<li>體重每天會因為水分上下 1 公斤左右，請看 2 到 3 週的平均趨勢。${c.floored?'如果 3 週都沒有下降，建議多走路或運動，而不是再少吃。':'如果 3 週都沒有下降，每天再少吃 100 到 200 大卡就好。'}</li>
+<li>不要長期低於 ${fmt(lo)} 大卡。吃太少容易流失肌肉、精神變差，也比較容易復胖。</li>
+<li>每餐都要有蛋白質（蛋、豆腐、魚、雞肉），一天約 ${pr(1.2,1.6)}；蔬菜吃半個盤子，比較不容易餓。</li>
+<li>含糖飲料和油炸物熱量高又不太飽，先從這兩樣減少最有感。</li></ul>`;
+  if(f.goal==='gain')return`<b>每天吃到約 ${t} 大卡，體重會慢慢增加</b><ul>
+<li>這個數字比你每天消耗的多約 300 大卡，平均每週大約增加 0.25 公斤。</li>
+<li>搭配重量訓練，增加的才會比較多是肌肉，而不是脂肪。</li>
+<li>蛋白質一天約 ${pr(1.6,2.2)}，分散在三餐和點心。</li>
+<li>看 2 到 3 週的體重趨勢。如果沒有增加，每天再多吃 100 到 200 大卡。</li></ul>`;
+  return`<b>每天吃在 ${t} 大卡左右，體重大致會維持不變</b><ul>
+<li>體重每天上下 1 到 2 公斤是正常的水分變化，請看每週的平均。</li>
+<li>如果連續 2 到 3 週一直往上或往下，每天調整 100 到 200 大卡。</li>
+<li>每餐有蛋白質和蔬菜，比只算熱量更容易維持。</li></ul>`}
+function liveCalc(){const f=readForm(),c=calc(f);$('calc').textContent=c?fmt(c.target):'—';
+  $('tips').classList.toggle('hide',!c);if(c)$('tips').innerHTML=tipsFor(f,c)+'<p class="note" style="margin-top:8px">以上是一般成人的估算，懷孕、哺乳、未成年或有慢性病的人，請先諮詢醫師或營養師。</p>';
   $('calcNote').textContent=c?`基礎代謝約 ${fmt(c.bmr)}、每日消耗約 ${fmt(c.tdee)} 大卡。`+(c.floored?'為了健康，建議值不低於 '+(readForm().sex==='m'?1500:1200)+' 大卡。':''):'填好年齡、身高、體重就會算出建議值。'}
 
 function show(v){view=v;for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.v===v);
