@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>飲控日記</title>
-<meta name="claude:search" content="一個繁體中文的飲食控制與熱量記錄 App。使用者設定減重、維持或增重目標，依身高體重年齡與活動量算出每日建議熱量，再逐餐記錄食物熱量，查看今日剩餘熱量與過去紀錄。橘色頂部配大型圓環進度，類似卡路里計算器或飲食日記。也能拍照讓 AI 估算一餐的食物與熱量。">
+<meta name="claude:search" content="一個繁體中文的飲食控制與熱量記錄 App。使用者設定減重、維持或增重目標，依身高體重年齡與活動量算出每日建議熱量，再逐餐記錄食物熱量，查看今日剩餘熱量與過去紀錄。橘色頂部配大型圓環進度，類似卡路里計算器或飲食日記。也能記錄運動，依體重估算消耗熱量。也能拍照讓 AI 估算一餐的食物與熱量。">
 <meta name="theme-color" content="#f26b3a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -60,6 +60,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .result b{font-size:34px;color:var(--hot2)}
 .note{font-size:13px;color:var(--mute);margin:10px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chips button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;min-height:40px}
 .bars{display:grid;gap:8px;margin-top:8px}
 .bar{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:14px;background:none;border:0;color:var(--ink);font-family:inherit;padding:4px 0;text-align:start}
@@ -101,11 +102,12 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <div class="hero">
     <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle class="p" id="ringp" cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
       <div class="c"><small id="remL">還可以吃</small><div class="big num" id="rem">0</div><small>大卡</small></div></div>
-    <div class="stats"><div><b class="num" id="sGoal">0</b><span>目標</span></div><div><b class="num" id="sEat">0</b><span>已攝取</span></div><div><b class="num" id="sPct">0%</b><span>完成度</span></div></div>
+    <div class="stats"><div><b class="num" id="sGoal">0</b><span>目標</span></div><div><b class="num" id="sEat">0</b><span>已攝取</span></div><div><b class="num" id="sEx">0</b><span>運動消耗</span></div></div>
     <button class="cam" id="camBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>智慧鏡頭：拍照分析這餐</button>
     <input type="file" id="camIn" accept="image/*" class="hide">
   </div>
   <div id="meals"></div>
+  <div class="card meal" id="exCard"></div>
   <p class="note">熱量數值多為估算，實際依份量與做法不同。智慧鏡頭的結果也是 AI 估算。</p>
 </section>
 
@@ -128,7 +130,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="calcNote"></p>
     <label for="custom">自訂每日目標（選填，留空用建議值）</label><input id="custom" type="number" inputmode="numeric" placeholder="例如 1600">
     <button class="btn" id="saveP">儲存目標</button>
-    <p class="note">計算方式：Mifflin-St Jeor 公式算基礎代謝，乘上活動量；減重每天少 500 大卡（約每週 0.5 公斤），增重多 300 大卡。僅供參考，有疾病或特殊狀況請諮詢醫師或營養師。</p>
+    <p class="note">計算方式：Mifflin-St Jeor 公式算基礎代謝，乘上活動量；減重每天少 500 大卡（約每週 0.5 公斤），增重多 300 大卡。有在「今日」記錄運動的話，活動量建議選「久坐」或「輕度」，避免運動熱量被算兩次。僅供參考，有疾病或特殊狀況請諮詢醫師或營養師。</p>
   </div>
   <div class="card"><h3 style="margin:0">智慧鏡頭設定</h3>
     <label>使用哪個 AI</label><div class="seg" id="provSeg"><button data-v="gemini">Gemini</button><button data-v="claude">Claude</button><button data-v="openai">OpenAI</button></div>
@@ -153,6 +155,14 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <label>常見食物（估算值，點一下帶入）</label><div class="chips" id="chips"></div>
   <button class="btn" id="fSave">加入</button>
 </div></div>
+<div class="sheet" id="exSheet"><div class="in">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>新增運動</h2><button class="ghost" id="exX" aria-label="關閉">✕</button></div>
+  <label>運動種類</label><div class="chips" id="exChips"></div>
+  <div class="row2"><div><label for="exMin">時間（分鐘）</label><input id="exMin" type="number" inputmode="numeric" min="1" max="600" value="30"></div>
+  <div><label for="exKcal">消耗熱量（大卡）</label><input id="exKcal" type="number" inputmode="numeric" min="0" max="5000"></div></div>
+  <p class="note" id="exHint">先選一種運動，會依你的體重自動估算，也可以自己改。</p>
+  <button class="btn" id="exSave">加入運動</button>
+</div></div>
 <div class="sheet" id="aiSheet"><div class="in">
   <div style="display:flex;justify-content:space-between;align-items:center"><h2>智慧鏡頭分析</h2><button class="ghost" id="aiX" aria-label="關閉">✕</button></div>
   <img class="shot" id="aiImg" alt="這餐的照片">
@@ -173,8 +183,10 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 {
 const MEALS=[['b','早餐'],['l','午餐'],['d','晚餐'],['s','點心']];
 const FOODS=[['白飯一碗',280],['滷肉飯（小）',400],['雞腿便當',850],['排骨便當',900],['陽春麵',350],['牛肉麵',650],['水餃 10 顆',500],['鍋貼 10 顆',600],['蛋餅',250],['飯糰',450],['火腿蛋吐司',350],['茶葉蛋',75],['水煮蛋',75],['地瓜（中）',200],['香蕉',100],['蘋果',90],['燙青菜',80],['雞胸肉 100g',165],['鹽酥雞（小份）',550],['無糖豆漿 400ml',140],['珍珠奶茶（全糖中杯）',450],['拿鐵（中杯）',180],['美式咖啡',10],['無糖茶',0]];
+const EX=[['快走',4.3],['慢跑',7],['跑步（時速 10 公里）',9.8],['騎腳踏車（一般）',6.8],['飛輪',8.5],['游泳（一般）',6],['重量訓練',5],['有氧舞蹈',7.3],['跳繩',11],['爬樓梯',8.8],['登山健行',6],['羽球',5.5],['籃球',6.5],['桌球',4],['瑜伽',2.5],['伸展',2.3],['家務打掃',3.3]];
 const st={get(k,d){try{const v=localStorage.getItem('dk.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('dk.'+k,JSON.stringify(v))}catch(e){}}};
-let P=st.get('profile',null),LOG=st.get('log',{}),W=st.get('weights',{});
+let P=st.get('profile',null),LOG=st.get('log',{}),W=st.get('weights',{}),EXL=st.get('ex',{});
+let exSel=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -193,23 +205,29 @@ function calc(p){
 const goal=()=>P&&P.custom>0?P.custom:(calc(P)||{}).target||2000;
 const dayItems=k=>LOG[k]||[];
 const total=k=>dayItems(k).reduce((a,x)=>a+x.kcal,0);
+const exItems=k=>EXL[k]||[];
+const exTotal=k=>exItems(k).reduce((a,x)=>a+x.kcal,0);
+const curWt=()=>{const ks=Object.keys(W).sort();return ks.length?W[ks[ks.length-1]]:(P&&P.wt)||60};
+const exCalc=(met,min)=>Math.max(0,Math.round((met-1)*curWt()*min/60));
 
 function renderToday(){
-  const g=goal(),e=total(day),r=g-e,pct=Math.min(e/g,1);
+  const x=exTotal(day),g=goal()+x,e=total(day),r=g-e,pct=Math.min(e/g,1);
   $('rem').textContent=fmt(Math.abs(r));$('remL').textContent=r>=0?'還可以吃':'已超過';
-  $('sGoal').textContent=fmt(g);$('sEat').textContent=fmt(e);$('sPct').textContent=Math.round(e/g*100)+'%';
+  $('sGoal').textContent=fmt(goal());$('sEat').textContent=fmt(e);$('sEx').textContent=(x?'+':'')+fmt(x);
   $('ringp').style.strokeDashoffset=326.7*(1-pct);$('ringp').setAttribute('stroke',r<0?'#1d2a35':'#fff');
   const t=key(new Date()),y=key(new Date(Date.now()-864e5));
   $('dlabel').textContent=day===t?'今天':day===y?'昨天':(parse(day).getMonth()+1)+'/'+parse(day).getDate();
   $('next').disabled=day>=t;$('next').style.opacity=day>=t?.35:1;
   $('meals').innerHTML=MEALS.map(([m,n])=>{const its=dayItems(day).filter(x=>x.meal===m);const s=its.reduce((a,x)=>a+x.kcal,0);
     return`<div class="card meal"><h3>${n}<span class="num">${fmt(s)} 大卡</span></h3>${its.length?its.map(x=>`<div class="item"><span class="n">${esc(x.name)}${x.qty&&x.qty!==1?' ×'+esc(x.qty):''}</span><span class="k num">${fmt(x.kcal)}</span><button data-edit="${esc(x.id)}" aria-label="編輯">✎</button><button data-del="${esc(x.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">還沒有記錄</p>'}<button class="add" data-add="${m}">＋ 新增${n}</button></div>`}).join('');
+  const xs=exItems(day);
+  $('exCard').innerHTML=`<h3>運動<span class="num">${x?'+'+fmt(x):0} 大卡</span></h3>${xs.length?xs.map(v=>`<div class="item"><span class="n">${esc(v.name)} · ${esc(v.min)} 分鐘</span><span class="k num">+${fmt(v.kcal)}</span><button data-xdel="${esc(v.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">今天還沒有運動紀錄</p>'}<button class="add" id="exAdd">＋ 新增運動</button>${x?'<p class="note">運動消耗的熱量已加到今天可以吃的額度。</p>':''}`;
 }
 function renderHist(){
   const g=goal(),rows=[];let sum=0,cnt=0;
-  for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()-i);const k=key(d),e=total(k);if(e>0){sum+=e;cnt++}rows.push([k,d,e])}
+  for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()-i);const k=key(d),e=total(k),gx=g+exTotal(k);if(e>0){sum+=e;cnt++}rows.push([k,d,e,gx])}
   $('avg').textContent=cnt?`有記錄的 ${cnt} 天平均 ${fmt(sum/cnt)} 大卡，目標 ${fmt(g)} 大卡。點一天可查看明細。`:'還沒有紀錄，先到「今日」新增第一餐吧。';
-  $('bars').innerHTML=rows.map(([k,d,e])=>`<button class="bar" data-day="${k}"><span>${d.getMonth()+1}/${d.getDate()} 週${'日一二三四五六'[d.getDay()]}</span><span class="t"><i class="${e>g?'o':''}" style="width:${Math.min(e/g,1)*100}%"></i></span><span class="v num">${e?fmt(e):'—'}</span></button>`).join('');
+  $('bars').innerHTML=rows.map(([k,d,e,gx])=>`<button class="bar" data-day="${k}"><span>${d.getMonth()+1}/${d.getDate()} 週${'日一二三四五六'[d.getDay()]}</span><span class="t"><i class="${e>gx?'o':''}" style="width:${Math.min(e/gx,1)*100}%"></i></span><span class="v num">${e?fmt(e):'—'}</span></button>`).join('');
   const ws=Object.keys(W).sort().reverse().slice(0,10);
   const max=Math.max(...ws.map(k=>W[k]),1),min=Math.min(...ws.map(k=>W[k]),max)-2;
   $('wList').innerHTML=ws.length?ws.map(k=>{const d=parse(k);return`<div class="bar"><span>${d.getMonth()+1}/${d.getDate()}</span><span class="t"><i style="width:${(W[k]-min)/(max-min||1)*100}%;background:var(--hot)"></i></span><span class="v num">${esc(W[k])} kg</span></div>`}).join(''):'<p class="empty">還沒有體重紀錄</p>';
@@ -254,7 +272,17 @@ $('meals').onclick=e=>{const a=e.target.closest('[data-add]'),ed=e.target.closes
   if(a)openSheet(a.dataset.add);
   if(ed)openSheet(null,dayItems(day).find(x=>x.id===ed.dataset.edit));
   if(dl){const list=dayItems(day),i=list.findIndex(x=>x.id===dl.dataset.del);lastDel={day,item:list[i],i};list.splice(i,1);LOG[day]=list;st.set('log',LOG);renderToday();toast('已刪除',true)}};
-$('undo').onclick=()=>{if(!lastDel)return;const l=LOG[lastDel.day]=dayItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('log',LOG);lastDel=null;$('toast').classList.remove('show');renderToday()};
+function exUpd(){if(exSel==null)return;const m=+$('exMin').value||0;$('exKcal').value=exCalc(EX[exSel][1],m);
+  $('exHint').textContent=`以體重 ${curWt()} 公斤估算：${EX[exSel][0]}（MET ${EX[exSel][1]}）${m} 分鐘，已扣掉休息時本來就會消耗的部分。`}
+$('exChips').innerHTML=EX.map((v,i)=>`<button data-x="${i}">${esc(v[0])}</button>`).join('');
+$('exChips').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;exSel=+b.dataset.x;for(const c of $('exChips').children)c.classList.toggle('on',c===b);exUpd()};
+$('exMin').addEventListener('input',exUpd);
+$('exX').onclick=()=>$('exSheet').classList.remove('show');$('exSheet').onclick=e=>{if(e.target.id==='exSheet')$('exSheet').classList.remove('show')};
+$('exCard').onclick=e=>{if(e.target.closest('#exAdd')){exSel=null;for(const c of $('exChips').children)c.classList.remove('on');$('exMin').value=30;$('exKcal').value='';$('exHint').textContent='先選一種運動，會依你的體重自動估算，也可以自己改。';$('exSheet').classList.add('show');return}
+  const d=e.target.closest('[data-xdel]');if(d){const l=exItems(day),i=l.findIndex(v=>v.id===d.dataset.xdel);lastDel={day,item:l[i],i,ex:true};l.splice(i,1);EXL[day]=l;st.set('ex',EXL);renderToday();toast('已刪除',true)}};
+$('exSave').onclick=()=>{if(exSel==null){toast('請先選運動種類');return}const m=+$('exMin').value,k=+$('exKcal').value;if(!(m>0)){$('exMin').focus();return}if(!(k>=0)||$('exKcal').value===''){$('exKcal').focus();return}
+  const l=EXL[day]=exItems(day).slice();l.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:EX[exSel][0],met:EX[exSel][1],min:m,kcal:Math.round(k),t:Date.now()});st.set('ex',EXL);$('exSheet').classList.remove('show');renderToday();toast('已加入 '+EX[exSel][0])};
+$('undo').onclick=()=>{if(!lastDel)return;if(lastDel.ex){const l=EXL[lastDel.day]=exItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('ex',EXL)}else{const l=LOG[lastDel.day]=dayItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('log',LOG)}lastDel=null;$('toast').classList.remove('show');renderToday()};
 $('prev').onclick=()=>{const d=parse(day);d.setDate(d.getDate()-1);day=key(d);renderToday()};
 $('next').onclick=()=>{const d=parse(day);d.setDate(d.getDate()+1);if(key(d)<=key(new Date())){day=key(d);renderToday()}};
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
