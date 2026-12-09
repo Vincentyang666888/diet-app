@@ -169,7 +169,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 16 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 17 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -471,11 +471,12 @@ let PROMPT='';
 function buildPrompt(){const h=$('aiHint').value.trim();PROMPT='你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。\n每一樣食物回傳：name（繁體中文，不要在名稱裡寫烹調方式以外的說明）、portion（估計份量，如「一碗約 200 克」）、method（烹調方式，從 none 不適用、raw 生食、boil 燙或水煮、steam 蒸、braise 滷、grill 烤、dress 涼拌、stirfry 炒、panfry 煎、deepfry 炸 中選一個；白飯、水果、飲料等選 none）、base_kcal（食材本身的熱量，整數大卡，不含烹調額外加的油、麵衣、醬汁；這部分會由程式依 method 另外加上）。\nnote 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。'+(h?'\n使用者補充說明（以此為準，優先於你從照片的判斷）：'+h:'')}
 function clean(j){return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>{const m=CK[x.method]?x.method:'none',b=Math.max(0,Math.round(+(x.base_kcal??x.kcal)||0));return{name:String(x.name),portion:String(x.portion||''),method:m,base:b,kcal:b+CK[m][2]}}),note:String(j.note||'')}}
 let oaiNoReason=false;
-async function analyzeOpenAI(b64){
-  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'Authorization':'Bearer '+getKey(),'Content-Type':'application/json'},
+async function analyzeOpenAI(b64){busy('AI 辨識中（OpenAI）…');
+  const to=withTimeout(45000);let r,j;try{r=await fetch('https://api.openai.com/v1/responses',{signal:to.signal,method:'POST',headers:{'Authorization':'Bearer '+getKey(),'Content-Type':'application/json'},
     body:JSON.stringify({model:'gpt-6.2-astra',input:[{role:'user',content:[{type:'input_image',image_url:'data:image/jpeg;base64,'+b64},{type:'input_text',text:PROMPT}]}],
-      text:{format:{type:'json_schema',name:'meal',schema:SCHEMA,strict:true}},...(oaiNoReason?{}:{reasoning:{effort:'low'}})})});
-  const j=await r.json().catch(()=>({}));
+      text:{format:{type:'json_schema',name:'meal',schema:SCHEMA,strict:true}},...(oaiNoReason?{}:{reasoning:{effort:'low'}})})});j=await r.json().catch(()=>({}))}
+  catch(err){if(to.signal.aborted)throw new Error('OpenAI 回應超過 45 秒，請稍後再按「重試」。');throw new Error('連線失敗，請確認網路後再試。')}
+  finally{to.done()}
   if(!r.ok&&r.status===400&&!oaiNoReason&&/reasoning/i.test((j.error&&j.error.message)||'')){oaiNoReason=true;return analyzeOpenAI(b64)}
   if(!r.ok){const e=new Error((j.error&&j.error.message)||('OpenAI 錯誤 '+r.status));e.status=r.status;e.code=j.error&&j.error.code;throw e}
   let txt=j.output_text;
@@ -483,29 +484,32 @@ async function analyzeOpenAI(b64){
   if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(txt))}
 const GSCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},method:{type:'string',enum:COOK.map(c=>c[0])},base_kcal:{type:'integer'}},required:['name','portion','method','base_kcal']}},note:{type:'string'}},required:['items','note']};
-const GMODELS=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
+const GMODELS=[['gemini-3.5-flash-lite',20000,'Flash-Lite（最快）'],['gemini-3.8-flash',25000,'Flash'],['gemini-3.6-flash',25000,'Flash（備用）']];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=t=>{$('aiBusyT').textContent=t};
-async function analyzeGemini(b64){let last,tries=0;
-  for(let mi=0;mi<GMODELS.length;mi++){
+async function analyzeGemini(b64){let last,n=0;const t0=Date.now();
+  for(const [model,ms,label] of GMODELS){
     for(let a=0;a<2;a++){
-      if(mi||a)busy(`Google 目前比較忙，自動重試中（第 ${++tries} 次）…`);
-      try{return await geminiOnce(b64,GMODELS[mi])}
+      if(Date.now()-t0>60000)break;
+      n++;busy(n===1?`AI 辨識中（Gemini ${label}）…`:`換用 Gemini ${label}，第 ${n} 次嘗試…`);
+      try{return await geminiOnce(b64,model,ms)}
       catch(e){last=e;
-        if(e.status===429)break;
+        if(e.status===429||e.timeout)break;
         if(!(e.status>=500||e.status===408||e.net))throw e;
-        if(a===0)await sleep(1500+Math.random()*1000)}
+        if(a===0)await sleep(800)}
     }
   }
-  const e=new Error(last&&last.status===429?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'Google 的 AI 目前太忙，自動重試幾次都沒成功。請稍等一兩分鐘再按「重試」。');e.status=0;e.final=true;throw e}
+  const e=new Error(last&&last.status===429?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':last&&last.timeout?'Google 的 AI 回應太慢，已自動換了幾個模型都沒在時間內完成。請稍後再按「重試」。':'Google 的 AI 目前太忙，自動重試幾次都沒成功。請稍等一兩分鐘再按「重試」。');e.status=0;e.final=true;throw e}
+function withTimeout(ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return{signal:c.signal,done:()=>clearTimeout(t)}}
 const noThink={};
-async function geminiOnce(b64,model){
-  let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
+async function geminiOnce(b64,model,ms=25000){const to=withTimeout(ms);
+  let r,j;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{signal:to.signal,method:'POST',headers:{'x-goog-api-key':getKey(),'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{role:'user',parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:PROMPT}]}],
-      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA,...(noThink[model]?{}:{thinkingConfig:{thinkingLevel:'minimal'}})}})})}catch(err){const e=new Error('連線失敗，請確認網路後再試。');e.net=true;throw e}
-  const j=await r.json().catch(()=>({}));
+      generationConfig:{responseMimeType:'application/json',responseSchema:GSCHEMA,...(noThink[model]?{}:{thinkingConfig:{thinkingLevel:'minimal'}})}})});j=await r.json().catch(()=>({}))}
+  catch(err){if(to.signal.aborted){const e=new Error('AI 回應逾時');e.timeout=true;throw e}const e=new Error('連線失敗，請確認網路後再試。');e.net=true;throw e}
+  finally{to.done()}
   if(!r.ok){const m=(j.error&&j.error.message)||('Gemini 錯誤 '+r.status);const e=new Error(m);e.status=r.status;
-    if(r.status===400&&/think/i.test(m)&&!noThink[model]){noThink[model]=1;return geminiOnce(b64,model)}
+    if(r.status===400&&/think/i.test(m)&&!noThink[model]){noThink[model]=1;return geminiOnce(b64,model,ms)}
     if(/ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(JSON.stringify(j))){e.message='Google 不接受這組金鑰。請到 AI Studio 重新建立一組金鑰，完整複製後再貼一次（前後不要有空白）。若仍失敗，可能要等 Google 修正此問題。';throw e}
     if(r.status===400&&/API key/i.test(m))e.status=401;if(r.status===403)e.status=401;throw e}
   const c=(j.candidates||[])[0];
@@ -514,7 +518,7 @@ async function geminiOnce(b64,model){
   if(!txt)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(txt))}
 async function analyze(b64){buildPrompt();if(prov==='gemini')return analyzeGemini(b64);if(prov==='openai')return analyzeOpenAI(b64);const Anthropic=await sdk();
-  const client=new Anthropic({apiKey:getKey(),dangerouslyAllowBrowser:true});
+  const client=new Anthropic({apiKey:getKey(),dangerouslyAllowBrowser:true,timeout:45000,maxRetries:1});busy('AI 辨識中（Claude）…');
   const resp=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:16000,
     betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
     output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},
@@ -523,7 +527,7 @@ async function analyze(b64){buildPrompt();if(prov==='gemini')return analyzeGemin
   if(resp.stop_reason==='refusal')throw new Error('AI 無法分析這張照片，請換一張');
   const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(t.text))}
-function errMsg(e){if(e&&e.final)return e.message;if(e&&e.status>=500)return 'AI 服務目前太忙，請稍等一下再按「重試」。';const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
+function errMsg(e){if(e&&e.final)return e.message;if(/timed out|timeout/i.test(e&&e.message||''))return 'AI 回應太慢，請稍後再按「重試」。';if(e&&e.status>=500)return 'AI 服務目前太忙，請稍等一下再按「重試」。';const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
 function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small><select data-m="${i}" aria-label="烹調方式">${COOK.map(c=>`<option value="${c[0]}" ${c[0]===x.method?'selected':''}>${c[1]}${c[2]?' +'+c[2]:''}</option>`).join('')}</select></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
 $('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null){const it=items[t.dataset.k];it.kcal=Math.max(0,Math.round(+t.value||0));it.base=Math.max(0,it.kcal-CK[it.method][2])}
