@@ -169,7 +169,7 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 18 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 19 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -217,6 +217,11 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <div class="dnav" style="justify-content:center;margin-top:6px"><button id="fdPrev" aria-label="前一天" style="background:var(--card);color:var(--ink)">‹</button><span id="fdDay" style="min-width:110px;text-align:center"></span><button id="fdNext" aria-label="後一天" style="background:var(--card);color:var(--ink)">›</button></div>
   <div class="result"><span>吃了</span><b class="num" id="fdKcal">0</b><span id="fdGoal"></span></div>
   <div id="fdBody"></div>
+</div></div>
+<div class="sheet" id="cpSheet"><div class="in">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="cpT">複製</h2><button class="ghost" id="cpX" aria-label="關閉">✕</button></div>
+  <p class="note">點一天，就會把那天這一餐的所有食物加到目前這天。</p>
+  <div id="cpList"></div>
 </div></div>
 <div class="sheet" id="exSheet"><div class="in">
   <div style="display:flex;justify-content:space-between;align-items:center"><h2>新增運動</h2><button class="ghost" id="exX" aria-label="關閉">✕</button></div>
@@ -294,7 +299,7 @@ function renderToday(){
   $('dlabel').textContent=day===t?'今天':day===y?'昨天':(parse(day).getMonth()+1)+'/'+parse(day).getDate();
   $('next').disabled=day>=t;$('next').style.opacity=day>=t?.35:1;
   $('meals').innerHTML=MEALS.map(([m,n])=>{const its=dayItems(day).filter(x=>x.meal===m);const s=its.reduce((a,x)=>a+x.kcal,0);
-    return`<div class="card meal"><h3>${n}<span class="num">${fmt(s)} 大卡</span></h3>${its.length?its.map(x=>`<div class="item"><span class="n">${esc(x.name)}${x.qty&&x.qty!==1?' ×'+esc(x.qty):''}</span><span class="k num">${fmt(x.kcal)}</span><button data-edit="${esc(x.id)}" aria-label="編輯">✎</button><button data-del="${esc(x.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">還沒有記錄</p>'}<button class="add" data-add="${m}">＋ 新增${n}</button></div>`}).join('');
+    return`<div class="card meal"><h3>${n}<span class="num">${fmt(s)} 大卡</span></h3>${its.length?its.map(x=>`<div class="item"><span class="n">${esc(x.name)}${x.qty&&x.qty!==1?' ×'+esc(x.qty):''}</span><span class="k num">${fmt(x.kcal)}</span><button data-edit="${esc(x.id)}" aria-label="編輯">✎</button><button data-del="${esc(x.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">還沒有記錄</p>'}<div class="row2" style="gap:8px"><button class="add" data-add="${m}">＋ 新增${n}</button><button class="add" data-copy="${m}">複製其他天的${n}</button></div></div>`}).join('');
   const xs=exItems(day);
   $('exCard').innerHTML=`<h3>運動<span class="num">${x?'+'+fmt(x):0} 大卡</span></h3>${xs.length?xs.map(v=>`<div class="item"><span class="n">${esc(v.name)} · ${esc(v.min)} 分鐘</span><span class="k num">+${fmt(v.kcal)}</span><button data-xdel="${esc(v.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">今天還沒有運動紀錄</p>'}<button class="add" id="exAdd">＋ 新增運動</button>${x?'<p class="note">運動消耗的熱量已加到今天可以吃的額度。</p>':''}`;
 }
@@ -360,10 +365,21 @@ $('fSave').onclick=()=>{const name=$('fn').value.trim(),k=+$('fk').value,q=+$('f
   if(editId){const i=list.findIndex(x=>x.id===editId);list[i]={...list[i],meal,name,qty:q,kcal:Math.round(k*q),u:Date.now()}}
   else list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name,qty:q,kcal:Math.round(k*q),t:Date.now()});
   st.set('log',LOG);closeSheet();renderToday();toast(editId?'已更新':'已加入 '+name)};
+$('meals').addEventListener('click',e=>{const c=e.target.closest('[data-copy]');if(c)openCopy(c.dataset.copy)});
+let cpMeal='b';
+function openCopy(m){cpMeal=m;const n=MEALS.find(x=>x[0]===m)[1];$('cpT').textContent='複製哪一天的'+n+'？';const rows=[];
+  for(let i=1;i<=30;i++){const d=parse(day);d.setDate(d.getDate()-i);const k=key(d),its=dayItems(k).filter(x=>x.meal===m);if(its.length)rows.push([k,d,its])}
+  $('cpList').innerHTML=rows.length?rows.map(([k,d,its])=>`<button class="fr" data-cp="${k}"><b>${d.getMonth()+1}/${d.getDate()} 週${'日一二三四五六'[d.getDay()]}</b><span class="v num">${fmt(its.reduce((a,x)=>a+x.kcal,0))} 大卡</span><span class="note" style="grid-column:1/-1;margin:0">${its.map(x=>esc(x.name)).join('、')}</span></button>`).join(''):'<p class="empty">最近 30 天沒有這一餐的紀錄</p>';
+  $('cpSheet').classList.add('show')}
+$('cpX').onclick=()=>$('cpSheet').classList.remove('show');$('cpSheet').onclick=e=>{if(e.target.id==='cpSheet')$('cpSheet').classList.remove('show')};
+let lastCopy=null;
+$('cpList').onclick=e=>{const b=e.target.closest('[data-cp]');if(!b)return;const src=dayItems(b.dataset.cp).filter(x=>x.meal===cpMeal),now=Date.now();
+  const add=src.map((x,i)=>{const{pid,u,...r}=x;return{...r,id:now.toString(36)+i+Math.random().toString(36).slice(2,6),t:now+i}});
+  LOG[day]=dayItems(day).concat(add);st.set('log',LOG);lastCopy={day,ids:add.map(x=>x.id)};lastDel=null;$('cpSheet').classList.remove('show');renderToday();toast('已複製 '+add.length+' 樣',true)};
 $('meals').onclick=e=>{const a=e.target.closest('[data-add]'),ed=e.target.closest('[data-edit]'),dl=e.target.closest('[data-del]');
   if(a)openSheet(a.dataset.add);
   if(ed)openSheet(null,dayItems(day).find(x=>x.id===ed.dataset.edit));
-  if(dl){const list=dayItems(day),i=list.findIndex(x=>x.id===dl.dataset.del);lastDel={day,item:list[i],i};list.splice(i,1);LOG[day]=list;st.set('log',LOG);renderToday();toast('已刪除',true)}};
+  if(dl){const list=dayItems(day),i=list.findIndex(x=>x.id===dl.dataset.del);lastDel={day,item:list[i],i};lastCopy=null;list.splice(i,1);LOG[day]=list;st.set('log',LOG);renderToday();toast('已刪除',true)}};
 function exUpd(){if(exSel==null)return;const m=+$('exMin').value||0;$('exKcal').value=exCalc(EX[exSel][1],m);
   $('exHint').textContent=`以體重 ${curWt()} 公斤估算：${EX[exSel][0]}（MET ${EX[exSel][1]}）${m} 分鐘，已扣掉休息時本來就會消耗的部分。`}
 $('exChips').innerHTML=EX.map((v,i)=>`<button data-x="${i}">${esc(v[0])}</button>`).join('');
@@ -371,10 +387,10 @@ $('exChips').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;exSel
 $('exMin').addEventListener('input',exUpd);
 $('exX').onclick=()=>$('exSheet').classList.remove('show');$('exSheet').onclick=e=>{if(e.target.id==='exSheet')$('exSheet').classList.remove('show')};
 $('exCard').onclick=e=>{if(e.target.closest('#exAdd')){exSel=null;for(const c of $('exChips').children)c.classList.remove('on');$('exMin').value=30;$('exKcal').value='';$('exHint').textContent='先選一種運動，會依你的體重自動估算，也可以自己改。';$('exSheet').classList.add('show');return}
-  const d=e.target.closest('[data-xdel]');if(d){const l=exItems(day),i=l.findIndex(v=>v.id===d.dataset.xdel);lastDel={day,item:l[i],i,ex:true};l.splice(i,1);EXL[day]=l;st.set('ex',EXL);renderToday();toast('已刪除',true)}};
+  const d=e.target.closest('[data-xdel]');if(d){const l=exItems(day),i=l.findIndex(v=>v.id===d.dataset.xdel);lastDel={day,item:l[i],i,ex:true};lastCopy=null;l.splice(i,1);EXL[day]=l;st.set('ex',EXL);renderToday();toast('已刪除',true)}};
 $('exSave').onclick=()=>{if(exSel==null){toast('請先選運動種類');return}const m=+$('exMin').value,k=+$('exKcal').value;if(!(m>0)){$('exMin').focus();return}if(!(k>=0)||$('exKcal').value===''){$('exKcal').focus();return}
   const l=EXL[day]=exItems(day).slice();l.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:EX[exSel][0],met:EX[exSel][1],min:m,kcal:Math.round(k),t:Date.now()});st.set('ex',EXL);$('exSheet').classList.remove('show');renderToday();toast('已加入 '+EX[exSel][0])};
-$('undo').onclick=()=>{if(!lastDel)return;if(lastDel.ex){const l=EXL[lastDel.day]=exItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('ex',EXL)}else{const l=LOG[lastDel.day]=dayItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('log',LOG)}lastDel=null;$('toast').classList.remove('show');renderToday()};
+$('undo').onclick=()=>{if(lastCopy){LOG[lastCopy.day]=dayItems(lastCopy.day).filter(x=>!lastCopy.ids.includes(x.id));st.set('log',LOG);lastCopy=null;$('toast').classList.remove('show');renderToday();return}if(!lastDel)return;if(lastDel.ex){const l=EXL[lastDel.day]=exItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('ex',EXL)}else{const l=LOG[lastDel.day]=dayItems(lastDel.day);l.splice(lastDel.i,0,lastDel.item);st.set('log',LOG)}lastDel=null;$('toast').classList.remove('show');renderToday()};
 $('prev').onclick=()=>{const d=parse(day);d.setDate(d.getDate()-1);day=key(d);renderToday()};
 $('next').onclick=()=>{const d=parse(day);d.setDate(d.getDate()+1);if(key(d)<=key(new Date())){day=key(d);renderToday()}};
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
