@@ -8,3 +8,8 @@
 - 資料只存在手機瀏覽器（localStorage），不上傳
 
 安裝：用 iPhone Safari 開啟 GitHub Pages 網址 → 分享 → 加入主畫面。
+
+## 智慧鏡頭（AI 分析）
+
+在「今日」頁點「智慧鏡頭：拍照分析這餐」，拍照或選照片後，Claude AI 會列出這餐的食物、份量與估計熱量，可修改後一次加入。
+需要自己的 Claude API 金鑰（在「目標」頁設定，只存在手機）。`anthropic-sdk.js` 是 `@anthropic-ai/sdk@1.14.0` 的瀏覽器打包版。

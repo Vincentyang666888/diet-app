@@ -77,6 +77,17 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 .sheet h2{margin:0;font-size:20px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:20;white-space:nowrap}
 .toast.show{display:flex}.toast button{background:none;border:0;color:var(--hot);font:inherit;font-weight:700;min-height:36px}
+.cam{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:420px;margin-top:18px;background:#fff;color:#c2461a;border:0;border-radius:16px;min-height:54px;font:inherit;font-weight:700;font-size:17px;box-shadow:0 6px 16px rgba(0,0,0,.15)}
+.cam svg{width:24px;height:24px}
+.shot{width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-top:12px;background:var(--card)}
+.spin{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--mute)}
+.spin i{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--hot);border-radius:50%;animation:r 0.9s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}
+.ai{display:grid;grid-template-columns:28px minmax(0,1fr) 88px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.ai input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--hot)}
+.ai .nm input{min-height:40px;padding:6px 10px}.ai small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.ai input.kc{min-height:40px;padding:6px 8px;text-align:right}
+.err{color:var(--over);font-size:15px}
 .hide{display:none!important}
 @media(prefers-reduced-motion:no-preference){.ring circle.p{transition:stroke-dashoffset .6s ease}}
 </style>
@@ -91,9 +102,11 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle class="p" id="ringp" cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
       <div class="c"><small id="remL">還可以吃</small><div class="big num" id="rem">0</div><small>大卡</small></div></div>
     <div class="stats"><div><b class="num" id="sGoal">0</b><span>目標</span></div><div><b class="num" id="sEat">0</b><span>已攝取</span></div><div><b class="num" id="sPct">0%</b><span>完成度</span></div></div>
+    <button class="cam" id="camBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>智慧鏡頭：拍照分析這餐</button>
+    <input type="file" id="camIn" accept="image/*" class="hide">
   </div>
   <div id="meals"></div>
-  <p class="note">熱量數值多為估算，實際依份量與做法不同。</p>
+  <p class="note">熱量數值多為估算，實際依份量與做法不同。智慧鏡頭的結果也是 AI 估算。</p>
 </section>
 
 <section id="v-hist" class="hide">
@@ -117,6 +130,10 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
     <button class="btn" id="saveP">儲存目標</button>
     <p class="note">計算方式：Mifflin-St Jeor 公式算基礎代謝，乘上活動量；減重每天少 500 大卡（約每週 0.5 公斤），增重多 300 大卡。僅供參考，有疾病或特殊狀況請諮詢醫師或營養師。</p>
   </div>
+  <div class="card"><h3 style="margin:0">智慧鏡頭設定</h3>
+    <p class="note" style="font-size:15px">拍照分析使用 Claude AI，需要你自己的 Claude API 金鑰。到 <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> 建立金鑰並儲值後貼在下面。金鑰只存在這支手機，照片只會傳給 Anthropic 分析。每次分析約新台幣 0.3 到 0.6 元。</p>
+    <label for="apiKey">Claude API 金鑰</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <button class="btn" id="saveKey">儲存金鑰</button><p class="note" id="keyState"></p></div>
   <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。資料只存在這支手機的瀏覽器中。</p></div>
 </section>
 </main>
@@ -134,6 +151,20 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
   <div class="row2"><div><label for="fk">熱量（大卡）</label><input id="fk" type="number" inputmode="numeric" min="0" max="5000"></div><div><label for="fq">份數</label><input id="fq" type="number" inputmode="decimal" step="0.5" min="0.5" value="1"></div></div>
   <label>常見食物（估算值，點一下帶入）</label><div class="chips" id="chips"></div>
   <button class="btn" id="fSave">加入</button>
+</div></div>
+<div class="sheet" id="aiSheet"><div class="in">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>智慧鏡頭分析</h2><button class="ghost" id="aiX" aria-label="關閉">✕</button></div>
+  <img class="shot" id="aiImg" alt="這餐的照片">
+  <div class="spin" id="aiBusy"><i></i><span>AI 正在辨識食物與熱量…</span></div>
+  <p class="err hide" id="aiErr"></p>
+  <div id="aiRes" class="hide">
+    <p class="note" id="aiNote" style="font-size:15px"></p>
+    <div id="aiList"></div>
+    <div class="result"><span>合計</span><b class="num" id="aiSum">0</b><span>大卡</span></div>
+    <label>加入到</label><div class="seg" id="aiMeal" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button data-v="b">早餐</button><button data-v="l">午餐</button><button data-v="d">晚餐</button><button data-v="s">點心</button></div>
+    <button class="btn" id="aiAdd">加入勾選的食物</button>
+    <p class="note">AI 估算可能有誤差，可以先修改名稱和熱量再加入。</p>
+  </div>
 </div></div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="undo">復原</button></div>
 
@@ -232,10 +263,55 @@ $('saveP').onclick=()=>{const f=readForm();if(!calc(f)&&!f.custom){toast('請填
 $('wSave').onclick=()=>{const v=+$('wIn').value;if(!(v>20&&v<300)){$('wIn').focus();return}W[key(new Date())]=v;st.set('weights',W);
   if(P){P.wt=v;st.set('profile',P)}$('wIn').value='';renderHist();toast('體重已記錄')};
 
+window.dkShow=show;window.dkToast=t=>toast(t);
+window.dkAddItems=(m,arr)=>{const list=LOG[day]=dayItems(day).slice();for(const x of arr)list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal:m,name:x.name,qty:1,kcal:x.kcal,t:Date.now(),src:'ai'});st.set('log',LOG);show('today');toast('已加入 '+arr.length+' 樣食物')};
 show(P?'today':'set');
 if(!P)toast('先設定你的目標吧');
 try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
+</script>
+<script type="module">
+const $=id=>document.getElementById(id);
+const K='dk.apikey';
+const getKey=()=>{try{return localStorage.getItem(K)||''}catch(e){return ''}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let aiMeal='l',items=[],AnthropicP=null;
+const sdk=()=>AnthropicP||(AnthropicP=import('./anthropic-sdk.js').then(m=>m.default));
+function keyState(){const k=getKey();$('keyState').textContent=k?'已儲存金鑰（結尾 '+k.slice(-4)+'）':'尚未設定金鑰';$('apiKey').value=''}
+keyState();
+$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();try{v?localStorage.setItem(K,v):localStorage.removeItem(K)}catch(e){}keyState();window.dkToast&&window.dkToast(v?'金鑰已儲存':'金鑰已清除')};
+function guessMeal(){const h=new Date().getHours();return h<10?'b':h<15?'l':h<17?'s':h<21?'d':'s'}
+function segOn(id,v){for(const b of $(id).children)b.classList.toggle('on',b.dataset.v===v)}
+$('aiMeal').onclick=e=>{const b=e.target.closest('button');if(b){aiMeal=b.dataset.v;segOn('aiMeal',aiMeal)}};
+$('aiX').onclick=()=>$('aiSheet').classList.remove('show');
+$('camBtn').onclick=()=>{if(!getKey()){window.dkShow&&window.dkShow('set');window.dkToast&&window.dkToast('請先設定 Claude API 金鑰');setTimeout(()=>$('apiKey').scrollIntoView({block:'center'}),100);return}$('camIn').value='';$('camIn').click()};
+$('camIn').onchange=async()=>{const f=$('camIn').files[0];if(!f)return;
+  $('aiSheet').classList.add('show');$('aiBusy').classList.remove('hide');$('aiRes').classList.add('hide');$('aiErr').classList.add('hide');
+  aiMeal=guessMeal();segOn('aiMeal',aiMeal);
+  try{const {b64,url}=await shrink(f);$('aiImg').src=url;const r=await analyze(b64);items=r.items.map(x=>({...x,on:true}));$('aiNote').textContent=r.note||'';renderAi();$('aiRes').classList.remove('hide')}
+  catch(e){$('aiErr').textContent=errMsg(e);$('aiErr').classList.remove('hide')}
+  finally{$('aiBusy').classList.add('hide')}};
+function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{const m=1280,sc=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(u);res({b64:d.split(',')[1],url:d})};
+  img.onerror=()=>rej(new Error('照片讀取失敗，請換一張'));img.src=u})}
+const SCHEMA={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{name:{type:'string'},portion:{type:'string'},kcal:{type:'integer'}},required:['name','portion','kcal'],additionalProperties:false}},note:{type:'string'}},required:['items','note'],additionalProperties:false};
+async function analyze(b64){const Anthropic=await sdk();
+  const client=new Anthropic({apiKey:getKey(),dangerouslyAllowBrowser:true});
+  const resp=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:16000,
+    betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
+    output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},
+    messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
+      {type:'text',text:'你是營養師。請辨識照片中這一餐的每一樣食物（台灣常見食物請用台灣慣用名稱），估計份量與熱量（大卡，整數）。分開列出主要食物，例如白飯、雞腿、各種配菜、飲料。name 用繁體中文，portion 寫估計份量（如「一碗約 200 克」）。note 用一兩句繁體中文說明估算依據或不確定處。若照片中沒有食物，items 回傳空陣列並在 note 說明。'}]}]});
+  if(resp.stop_reason==='refusal')throw new Error('AI 無法分析這張照片，請換一張');
+  const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
+  const j=JSON.parse(t.text);return{items:(j.items||[]).filter(x=>x&&x.name).map(x=>({name:String(x.name),portion:String(x.portion||''),kcal:Math.max(0,Math.round(+x.kcal||0))})),note:String(j.note||'')}}
+function errMsg(e){const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return '請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||''))return 'API 帳戶餘額不足，請到 Anthropic Console 儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
+function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
+function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
+$('aiList').oninput=e=>{const t=e.target;if(t.dataset.i!=null)items[t.dataset.i].on=t.checked;if(t.dataset.n!=null)items[t.dataset.n].name=t.value;if(t.dataset.k!=null)items[t.dataset.k].kcal=Math.max(0,Math.round(+t.value||0));sum()};
+$('aiList').onchange=$('aiList').oninput;
+$('aiAdd').onclick=()=>{const add=items.filter(x=>x.on&&x.name.trim());if(!add.length)return;window.dkAddItems(aiMeal,add.map(x=>({name:x.name.trim(),kcal:x.kcal})));$('aiSheet').classList.remove('show')};
 </script>
 </body>
 </html>
