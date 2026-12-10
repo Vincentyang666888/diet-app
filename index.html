@@ -177,7 +177,7 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/9 第 24 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/10 第 25 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -219,7 +219,9 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
   <label for="fn">食物名稱</label><input id="fn" placeholder="例如 雞腿便當" autocomplete="off">
   <button class="btn" id="fAi" style="background:var(--ink);color:var(--bg);margin-top:10px">AI 估算熱量</button>
   <p class="note hide" id="fAiNote" style="font-size:15px"></p>
-  <div class="row2"><div><label for="fk">熱量（大卡，每份）</label><input id="fk" type="number" inputmode="numeric" min="0" max="5000"></div><div><label for="fq">份數</label><input id="fq" type="number" inputmode="decimal" step="0.5" min="0.5" value="1"></div></div>
+  <div class="row2"><div><label for="fk">熱量（大卡，每份）</label><input id="fk" type="number" inputmode="numeric" min="0" max="5000"></div><div><label for="fq">份數（例如 3 湯匙填 3）</label><input id="fq" type="number" inputmode="decimal" step="0.5" min="0.1" value="1"></div></div>
+  <label for="fg">或直接填重量（克，每份）</label><input id="fg" type="number" inputmode="decimal" min="0" max="5000" placeholder="例如 30，熱量會自動換算">
+  <p class="note" id="fTot" style="font-size:15px"></p>
   <label>常見食物（估算值，點一下帶入）</label><div class="chips" id="chips"></div>
   <button class="btn" id="fSave">加入</button>
 </div></div>
@@ -363,8 +365,14 @@ function show(v){view=v;for(const b of $('tabs').children)b.classList.toggle('on
   $('dnav').style.visibility=v==='today'?'visible':'hidden';$('ttl').textContent={today:'飲控日記',hist:'紀錄',set:'目標設定',friends:'朋友'}[v];
   if(v==='today')renderToday();if(v==='hist')renderHist();if(v==='set')fillSet();if(v==='friends')window.dkFriends&&window.dkFriends();window.scrollTo(0,0)}
 
+let per100=0;
+function fTot(){const k=+$('fk').value,q=+$('fq').value||1,g=+$('fg').value;let t='';
+  if($('fk').value!==''&&k>=0){t=(g>0?`1 份 ${fmtG(g)} 克，`:'')+(q!==1?`${q} 份共 ${Math.round(k*q).toLocaleString('zh-TW')} 大卡`:`共 ${Math.round(k).toLocaleString('zh-TW')} 大卡`)+(g>0&&q!==1?`（約 ${fmtG(g*q)} 克）`:'')}
+  else if(g>0)t='填上這個重量的熱量，之後改重量就會自動換算。';$('fTot').textContent=t}
+const fmtG=g=>Math.round(g*10)/10;
 function openSheet(m,item){meal=item?item.meal:m;editId=item?item.id:null;seg('mealSeg',meal);
   $('fn').value=item?item.name:'';$('fq').value=item?item.qty||1:1;$('fk').value=item?Math.round(item.kcal/(item.qty||1)):'';
+  $('fg').value=item&&item.g?item.g:'';per100=item&&item.g?item.kcal/(item.qty||1)/item.g*100:0;fTot();
   $('fAiNote').classList.add('hide');$('fAiNote').textContent='';
   $('shT').textContent=item?'編輯食物':'新增食物';$('fSave').textContent=item?'儲存':'加入';$('sheet').classList.add('show');}
 const closeSheet=()=>$('sheet').classList.remove('show');
@@ -374,19 +382,23 @@ $('chips').innerHTML=FOODS.map((f,i)=>`<button data-f="${i}">${esc(f[0])} · ${f
 $('fAi').onclick=async()=>{const n=$('fn').value.trim();if(!n){$('fn').focus();toast('先輸入食物名稱，例如「雞腿」或「滷雞腿一隻」');return}
   if(!window.dkAiText){toast('AI 還在載入，請稍等一下');return}
   const b=$('fAi');b.disabled=true;b.textContent='AI 估算中…';$('fAiNote').classList.add('hide');
-  try{const r=await window.dkAiText(n,k=>{b.textContent=`AI 比較忙，自動重試中（第 ${k} 次）…`});$('fk').value=r.kcal;$('fAiNote').textContent=`AI 估算：${r.portion?r.portion+'，':''}約 ${r.kcal} 大卡。${r.note||''}可以自己修改。`;$('fAiNote').classList.remove('hide')}
+  try{const r=await window.dkAiText(n,k=>{b.textContent=`AI 比較忙，自動重試中（第 ${k} 次）…`});$('fk').value=r.kcal;$('fq').value=1;$('fg').value=r.grams||'';per100=r.grams?r.kcal/r.grams*100:0;fTot();$('fAiNote').textContent=`AI 估算：${r.portion?r.portion+'，':''}約 ${r.kcal} 大卡。${r.note||''}改「重量」或「份數」熱量會自動換算。`;$('fAiNote').classList.remove('hide')}
   catch(e){$('fAiNote').textContent=e.message||'估算失敗，請再試一次';$('fAiNote').classList.remove('hide')}
   finally{b.disabled=false;b.textContent='AI 估算熱量'}};
-$('chips').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=FOODS[b.dataset.f];$('fn').value=f[0];$('fk').value=f[1]};
+$('chips').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=FOODS[b.dataset.f];$('fn').value=f[0];$('fk').value=f[1];$('fg').value='';per100=0;fTot()};
+$('fg').oninput=()=>{const g=+$('fg').value;if(g>0&&per100)$('fk').value=Math.round(per100*g/100);fTot()};
+$('fg').onchange=()=>{const g=+$('fg').value,k=+$('fk').value;if(g>0&&!per100&&k>0)per100=k/g*100};
+$('fk').oninput=()=>{const g=+$('fg').value,k=+$('fk').value;per100=g>0&&k>0?k/g*100:0;fTot()};
+$('fq').oninput=fTot;
 $('mealSeg').onclick=e=>{const b=e.target.closest('button');if(b){meal=b.dataset.v;seg('mealSeg',meal)}};
 $('goalSeg').onclick=$('sexSeg').onclick=e=>{const b=e.target.closest('button');if(b){seg(e.currentTarget.id,b.dataset.v);liveCalc()}};
 for(const id of['age','ht','wt','act'])$(id).addEventListener('input',liveCalc);
 $('shX').onclick=closeSheet;$('sheet').onclick=e=>{if(e.target.id==='sheet')closeSheet()};
-$('fSave').onclick=()=>{const name=$('fn').value.trim(),k=+$('fk').value,q=+$('fq').value||1;
+$('fSave').onclick=()=>{const name=$('fn').value.trim(),k=+$('fk').value,q=+$('fq').value||1,gr=+$('fg').value>0?+$('fg').value:0;
   if(!name){$('fn').focus();return}if(!(k>=0)||$('fk').value===''){$('fk').focus();return}
   const list=LOG[day]=dayItems(day).slice();
-  if(editId){const i=list.findIndex(x=>x.id===editId);list[i]={...list[i],meal,name,qty:q,kcal:Math.round(k*q),u:Date.now()}}
-  else list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name,qty:q,kcal:Math.round(k*q),t:Date.now()});
+  if(editId){const i=list.findIndex(x=>x.id===editId);list[i]={...list[i],meal,name,qty:q,kcal:Math.round(k*q),g:gr||undefined,u:Date.now()}}
+  else list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name,qty:q,kcal:Math.round(k*q),...(gr?{g:gr}:{}),t:Date.now()});
   st.set('log',LOG);closeSheet();renderToday();toast(editId?'已更新':'已加入 '+name)};
 $('meals').addEventListener('click',e=>{const c=e.target.closest('[data-copy]');if(c)openCopy(c.dataset.copy)});
 let cpMeal='b';
@@ -567,9 +579,9 @@ async function analyze(b64){buildPrompt();if(prov==='gemini')return analyzeGemin
   const t=resp.content.find(b=>b.type==='text');if(!t)throw new Error('AI 沒有回傳結果，請再試一次');
   return clean(JSON.parse(t.text))}
 // 打字估算熱量
-const TSCHEMA={type:'object',properties:{portion:{type:'string'},kcal:{type:'integer'},note:{type:'string'}},required:['portion','kcal','note'],additionalProperties:false};
-const TGSCHEMA={type:'object',properties:{portion:{type:'string'},kcal:{type:'integer'},note:{type:'string'}},required:['portion','kcal','note']};
-const tprompt=t=>'你是營養師。使用者輸入了一樣食物（可能含份量與做法）：「'+t+'」。請以台灣常見的做法與份量，估計「一份」的熱量（大卡，整數，含一般烹調用油）。portion 寫你假設的份量與做法（繁體中文，例如「一隻約 150 克，滷」）。note 用一句繁體中文提醒影響熱量最大的因素（例如有沒有吃皮、炸或滷差多少）。';
+const TSCHEMA={type:'object',properties:{portion:{type:'string'},grams:{type:'integer'},kcal:{type:'integer'},note:{type:'string'}},required:['portion','grams','kcal','note'],additionalProperties:false};
+const TGSCHEMA={type:'object',properties:{portion:{type:'string'},grams:{type:'integer'},kcal:{type:'integer'},note:{type:'string'}},required:['portion','grams','kcal','note']};
+const tprompt=t=>'你是營養師。使用者輸入了一樣食物（可能含份量與做法）：「'+t+'」。請以台灣常見的做法與份量，估計「一份」的熱量（大卡，整數，含一般烹調用油）。如果使用者有寫份量（例如 30 克、3 湯匙、兩碗），「一份」就是他寫的整個份量。grams 是這一份的重量（克，整數；飲料用毫升）。portion 寫你假設的份量與做法（繁體中文，例如「一隻約 150 克，滷」）。note 用一句繁體中文提醒影響熱量最大的因素（例如有沒有吃皮、炸或滷差多少）。';
 window.dkAiText=async(text,prog=()=>{})=>{
   if(!getKey())throw new Error('請先到「目標」頁設定 AI 金鑰，才能用 AI 估算。');
   const P=tprompt(text.slice(0,100));let out;
@@ -596,7 +608,7 @@ window.dkAiText=async(text,prog=()=>{})=>{
       if(resp.stop_reason==='refusal')throw new Error('AI 無法估算這個項目');
       const t=resp.content.find(b=>b.type==='text');out=JSON.parse(t.text)}
   }catch(e){throw new Error(errMsg(e).replace('再按「重試」','再按一次「AI 估算熱量」'))}
-  return{kcal:Math.max(0,Math.round(+out.kcal||0)),portion:String(out.portion||''),note:String(out.note||'')}};
+  return{kcal:Math.max(0,Math.round(+out.kcal||0)),grams:Math.max(0,Math.round(+out.grams||0)),portion:String(out.portion||''),note:String(out.note||'')}};
 function errMsg(e){if(e&&e.final)return e.message;if(/timed out|timeout/i.test(e&&e.message||''))return 'AI 回應太慢，請稍後再按「重試」。';if(e&&e.status>=500)return 'AI 服務目前太忙，請稍等一下再按「重試」。';const s=e&&e.status;if(s===401)return '金鑰無效，請到「目標」頁重新設定。';if(s===429)return prov==='gemini'?'今天的免費額度可能用完了，或請求太頻繁。稍等一下或明天再試。':'請求太頻繁，稍等一下再試。';if(s===400&&/credit/i.test(e.message||'')||e.code==='insufficient_quota')return 'API 帳戶餘額不足，請到 '+NAME[prov]+' 網站儲值。';if(e instanceof TypeError||/fetch|network/i.test(e&&e.message||''))return '連線失敗，請確認網路後再試。';return (e&&e.message)||'分析失敗，請再試一次。'}
 function renderAi(){$('aiList').innerHTML=items.length?items.map((x,i)=>`<div class="ai"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="選取"><div class="nm"><input data-n="${i}" value="${esc(x.name)}"><small>${esc(x.portion)}</small><select data-m="${i}" aria-label="烹調方式">${COOK.map(c=>`<option value="${c[0]}" ${c[0]===x.method?'selected':''}>${c[1]}${c[2]?' +'+c[2]:''}</option>`).join('')}</select></div><input class="kc num" data-k="${i}" type="number" inputmode="numeric" value="${x.kcal}"></div>`).join(''):'<p class="empty">沒有辨識到食物</p>';sum()}
 function sum(){$('aiSum').textContent=items.filter(x=>x.on).reduce((a,x)=>a+x.kcal,0).toLocaleString('zh-TW');$('aiAdd').disabled=!items.some(x=>x.on)}
