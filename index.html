@@ -104,6 +104,8 @@ nav.tabs button.on{color:var(--hot2);font-weight:700}
 .fr .t{grid-column:1/-1;height:10px;background:var(--line);border-radius:5px;overflow:hidden;position:relative}.fr .t i{position:absolute;inset:0 auto 0 0;background:var(--ok)}.fr .t i.o{background:var(--over)}
 .fr b{font-weight:500}.fr .v{white-space:nowrap;color:var(--mute);font-size:14px}
 .reqb{display:flex;gap:8px}.reqb button{min-height:40px;border-radius:10px;border:0;padding:0 14px;font:inherit;font-weight:700}
+.fph{display:flex;align-items:center;gap:10px;margin-top:10px}.fph img{width:72px;height:72px;object-fit:cover;border-radius:12px}
+.pv{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:80;display:flex;align-items:center;justify-content:center}.pv img{max-width:100%;max-height:100%}
 .photos{display:flex;gap:8px;overflow-x:auto;margin:6px 0}.photos img{height:150px;border-radius:12px;flex:none;max-width:85%;object-fit:cover;background:var(--card)}
 .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:10px}
 .sw button{aspect-ratio:1;border-radius:50%;border:2px solid var(--line);min-height:44px;font-size:12px;color:var(--mute);background:var(--bg)}
@@ -177,7 +179,7 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
     <p class="note" id="bkInfo"></p>
     <div class="row2"><button class="btn" id="bkOut">匯出備份</button><button class="btn" id="bkIn" style="background:var(--ink);color:var(--bg)">匯入備份</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" class="hide"></div>
-  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/10 第 25 版</p></div>
+  <div class="card"><h3 style="margin:0">安裝到 iPhone</h3><p class="note" style="font-size:15px">用 Safari 開啟本頁 → 點下方「分享」按鈕 → 選「加入主畫面」。之後從主畫面圖示開啟，就像一般 App。之後請都從主畫面圖示開啟，資料會一直保存在 App 裡；Safari 網頁版的資料是另外一份。不要刪除主畫面圖示，刪除會一併清掉資料。</p><p class="note">App 版本：12/11 第 26 版</p></div>
 </section>
 <section id="v-friends" class="hide">
   <div class="card hide" id="fOff"><h3 style="margin:0">朋友功能還沒啟用</h3><p class="note" style="font-size:15px">雲端帳號還在設定中，完成後這裡就能登入、加朋友。</p></div>
@@ -222,6 +224,7 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
   <div class="row2"><div><label for="fk">熱量（大卡，每份）</label><input id="fk" type="number" inputmode="numeric" min="0" max="5000"></div><div><label for="fq">份數（例如 3 湯匙填 3）</label><input id="fq" type="number" inputmode="decimal" step="0.5" min="0.1" value="1"></div></div>
   <label for="fg">或直接填重量（克，每份）</label><input id="fg" type="number" inputmode="decimal" min="0" max="5000" placeholder="例如 30，熱量會自動換算">
   <p class="note" id="fTot" style="font-size:15px"></p>
+  <div class="fph"><label class="btn" style="background:var(--card);color:var(--ink);border:1px solid var(--line);margin:0;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer">📷 拍照存起來<input id="fPhoto" type="file" accept="image/*" style="display:none"></label><img id="fPhImg" class="hide" alt="這餐的照片"><button class="ghost hide" id="fPhX" aria-label="移除照片">✕</button></div>
   <label>常見食物（估算值，點一下帶入）</label><div class="chips" id="chips"></div>
   <button class="btn" id="fSave">加入</button>
 </div></div>
@@ -267,6 +270,7 @@ nav.tabs button{position:relative}nav.tabs .badge{position:absolute;top:4px;left
     <p class="note">AI 估算可能有誤差。烹調方式選錯時直接切換，熱量會自動重算；也可以直接改名稱和熱量。</p>
   </div>
 </div></div>
+<div class="pv hide" id="pv"><img id="pvImg" alt="照片"></div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="undo">復原</button></div>
 
 <script>
@@ -317,8 +321,8 @@ function renderToday(){
   $('dlabel').textContent=day===t?'今天':day===y?'昨天':(parse(day).getMonth()+1)+'/'+parse(day).getDate();
   $('next').disabled=day>=t;$('next').style.opacity=day>=t?.35:1;
   $('meals').innerHTML=MEALS.map(([m,n])=>{const its=dayItems(day).filter(x=>x.meal===m);const s=its.reduce((a,x)=>a+x.kcal,0);
-    return`<div class="card meal"><h3>${n}<span class="num">${fmt(s)} 大卡</span></h3>${its.length?its.map(x=>`<div class="item"><span class="n">${esc(x.name)}${x.qty&&x.qty!==1?' ×'+esc(x.qty):''}</span><span class="k num">${fmt(x.kcal)}</span><button data-edit="${esc(x.id)}" aria-label="編輯">✎</button><button data-del="${esc(x.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">還沒有記錄</p>'}<div class="row2" style="gap:8px"><button class="add" data-add="${m}">＋ 新增${n}</button><button class="add" data-copy="${m}">複製其他天的${n}</button></div></div>`}).join('');
-  const xs=exItems(day);
+    return`<div class="card meal"><h3>${n}<span class="num">${fmt(s)} 大卡</span></h3>${its.some(x=>x.pid||x.photo)?`<div class="photos hide" data-ph="${m}"></div>`:''}${its.length?its.map(x=>`<div class="item"><span class="n">${esc(x.name)}${x.qty&&x.qty!==1?' ×'+esc(x.qty):''}</span><span class="k num">${fmt(x.kcal)}</span><button data-edit="${esc(x.id)}" aria-label="編輯">✎</button><button data-del="${esc(x.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">還沒有記錄</p>'}<div class="row2" style="gap:8px"><button class="add" data-add="${m}">＋ 新增${n}</button><button class="add" data-copy="${m}">複製其他天的${n}</button></div></div>`}).join('');
+  fillPhotos();const xs=exItems(day);
   $('exCard').innerHTML=`<h3>運動<span class="num">${x?'+'+fmt(x):0} 大卡</span></h3>${xs.length?xs.map(v=>`<div class="item"><span class="n">${esc(v.name)} · ${esc(v.min)} 分鐘</span><span class="k num">+${fmt(v.kcal)}</span><button data-xdel="${esc(v.id)}" aria-label="刪除">✕</button></div>`).join(''):'<p class="empty">今天還沒有運動紀錄</p>'}<button class="add" id="exAdd">＋ 新增運動</button>${x?'<p class="note">運動消耗的熱量已加到今天可以吃的額度。</p>':''}`;
 }
 function renderHist(){
@@ -365,13 +369,21 @@ function show(v){view=v;for(const b of $('tabs').children)b.classList.toggle('on
   $('dnav').style.visibility=v==='today'?'visible':'hidden';$('ttl').textContent={today:'飲控日記',hist:'紀錄',set:'目標設定',friends:'朋友'}[v];
   if(v==='today')renderToday();if(v==='hist')renderHist();if(v==='set')fillSet();if(v==='friends')window.dkFriends&&window.dkFriends();window.scrollTo(0,0)}
 
-let per100=0;
+let per100=0,fPh=null,fPhDrop=false;const phCache={};
+function fPhView(u){$('fPhImg').classList.toggle('hide',!u);$('fPhX').classList.toggle('hide',!u);if(u)$('fPhImg').src=u}
+async function photoSrc(x){const k=x.pid||x.photo;if(!k)return null;if(phCache[k])return phCache[k];let u=null;
+  if(x.pid)u=await window.dkPhotos.get(x.pid).catch(()=>null);if(!u&&x.photo&&window.dkPhotoUrl)u=await window.dkPhotoUrl(x.photo).catch(()=>null);if(u)phCache[k]=u;return u}
+function readPhoto(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),img=new Image();img.onload=()=>{const sc=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.75))};img.onerror=()=>rej(new Error('bad'));img.src=u})}
+async function fillPhotos(){for(const box of document.querySelectorAll('#meals [data-ph]')){const its=dayItems(day).filter(x=>x.meal===box.dataset.ph&&(x.pid||x.photo)),seen=new Set(),out=[];
+  for(const x of its){const k=x.photo||x.pid;if(seen.has(k))continue;seen.add(k);const u=await photoSrc(x);if(u)out.push(u)}
+  box.innerHTML=out.map(u=>`<img src="${u}" alt="照片" loading="lazy">`).join('');box.classList.toggle('hide',!out.length)}}
 function fTot(){const k=+$('fk').value,q=+$('fq').value||1,g=+$('fg').value;let t='';
   if($('fk').value!==''&&k>=0){t=(g>0?`1 份 ${fmtG(g)} 克，`:'')+(q!==1?`${q} 份共 ${Math.round(k*q).toLocaleString('zh-TW')} 大卡`:`共 ${Math.round(k).toLocaleString('zh-TW')} 大卡`)+(g>0&&q!==1?`（約 ${fmtG(g*q)} 克）`:'')}
   else if(g>0)t='填上這個重量的熱量，之後改重量就會自動換算。';$('fTot').textContent=t}
 const fmtG=g=>Math.round(g*10)/10;
 function openSheet(m,item){meal=item?item.meal:m;editId=item?item.id:null;seg('mealSeg',meal);
   $('fn').value=item?item.name:'';$('fq').value=item?item.qty||1:1;$('fk').value=item?Math.round(item.kcal/(item.qty||1)):'';
+  fPh=null;fPhDrop=false;fPhView(null);if(item&&(item.pid||item.photo))photoSrc(item).then(u=>{if(u&&$('sheet').classList.contains('show'))fPhView(u)});
   $('fg').value=item&&item.g?item.g:'';per100=item&&item.g?item.kcal/(item.qty||1)/item.g*100:0;fTot();
   $('fAiNote').classList.add('hide');$('fAiNote').textContent='';
   $('shT').textContent=item?'編輯食物':'新增食物';$('fSave').textContent=item?'儲存':'加入';$('sheet').classList.add('show');}
@@ -397,9 +409,15 @@ $('shX').onclick=closeSheet;$('sheet').onclick=e=>{if(e.target.id==='sheet')clos
 $('fSave').onclick=()=>{const name=$('fn').value.trim(),k=+$('fk').value,q=+$('fq').value||1,gr=+$('fg').value>0?+$('fg').value:0;
   if(!name){$('fn').focus();return}if(!(k>=0)||$('fk').value===''){$('fk').focus();return}
   const list=LOG[day]=dayItems(day).slice();
-  if(editId){const i=list.findIndex(x=>x.id===editId);list[i]={...list[i],meal,name,qty:q,kcal:Math.round(k*q),g:gr||undefined,u:Date.now()}}
-  else list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name,qty:q,kcal:Math.round(k*q),...(gr?{g:gr}:{}),t:Date.now()});
+  const npid=fPh?Date.now().toString(36)+Math.random().toString(36).slice(2,6):null;
+  if(editId){const i=list.findIndex(x=>x.id===editId);list[i]={...list[i],meal,name,qty:q,kcal:Math.round(k*q),g:gr||undefined,u:Date.now()};if(npid){list[i].pid=npid;delete list[i].photo}else if(fPhDrop){delete list[i].pid;delete list[i].photo}}
+  else list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name,qty:q,kcal:Math.round(k*q),...(gr?{g:gr}:{}),...(npid?{pid:npid}:{}),t:Date.now()});
+  if(npid){const d=fPh;window.dkPhotos.save(npid,d).then(()=>{phCache[npid]=d;renderToday();window.dkSyncPhotos&&window.dkSyncPhotos()}).catch(()=>toast('照片儲存失敗'))}
   st.set('log',LOG);closeSheet();renderToday();toast(editId?'已更新':'已加入 '+name)};
+$('fPhoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{fPh=await readPhoto(f);fPhDrop=false;fPhView(fPh)}catch(x){toast('照片讀取失敗，請換一張')}};
+$('fPhX').onclick=()=>{fPh=null;fPhDrop=true;fPhView(null)};
+$('meals').addEventListener('click',e=>{const im=e.target.closest('[data-ph] img');if(im){$('pvImg').src=im.src;$('pv').classList.remove('hide')}});
+$('pv').onclick=()=>$('pv').classList.add('hide');
 $('meals').addEventListener('click',e=>{const c=e.target.closest('[data-copy]');if(c)openCopy(c.dataset.copy)});
 let cpMeal='b';
 function openCopy(m){cpMeal=m;const n=MEALS.find(x=>x[0]===m)[1];$('cpT').textContent='複製哪一天的'+n+'？';const rows=[];
@@ -437,7 +455,7 @@ $('wSave').onclick=()=>{const v=+$('wIn').value;if(!(v>20&&v<300)){$('wIn').focu
 
 window.dkShow=show;window.dkToast=t=>toast(t);
 window.dkAddItems=(m,arr,photo)=>{const list=LOG[day]=dayItems(day).slice(),pid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);for(const x of arr)list.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal:m,name:x.name,qty:1,kcal:x.kcal,t:Date.now(),src:'ai',pid});st.set('log',LOG);show('today');toast('已加入 '+arr.length+' 樣食物');
-  if(photo)window.dkPhotos.save(pid,photo).then(()=>window.dkSyncPhotos&&window.dkSyncPhotos()).catch(()=>{})};
+  if(photo)window.dkPhotos.save(pid,photo).then(()=>{if(view==='today')renderToday();window.dkSyncPhotos&&window.dkSyncPhotos()}).catch(()=>{})};
 window.dk={state:()=>({P,LOG,W,EXL}),goal,key,toast:t=>toast(t),
   apply(o){if(o.LOG){Object.assign(LOG,o.LOG);try{localStorage.setItem('dk.log',JSON.stringify(LOG))}catch(e){}}if(o.EXL){Object.assign(EXL,o.EXL);try{localStorage.setItem('dk.ex',JSON.stringify(EXL))}catch(e){}}
     if(o.P){P=o.P;try{localStorage.setItem('dk.profile',JSON.stringify(P))}catch(e){}}if(o.W){W=o.W;try{localStorage.setItem('dk.weights',JSON.stringify(W))}catch(e){}}mirror();if(view!=='friends')show(view)}};

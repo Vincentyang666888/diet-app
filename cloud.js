@@ -156,6 +156,8 @@ window.dkSyncPhotos = async () => {
   finally { photoBusy = false }
 };
 
+window.dkPhotoUrl = async path => { if (!sb || !user) return null; const { data } = await sb.storage.from('meal-photos').createSignedUrl(path, 3600); return data && data.signedUrl || null };
+
 // ===== 朋友分頁 =====
 function seg(id, v) { for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === v) }
 function viewState() {
